@@ -1,0 +1,23 @@
+# Architecture technique proposée
+
+## Processus et données
+
+Un superviseur local charge une configuration validée par campagne et lance le même exécutable Node.js dans un processus enfant distinct pour chaque campagne active. Chaque enfant reçoit uniquement sa configuration et ses références/valeurs secrètes. Ne pas hériter de tout l'environnement du parent. Lancer chaque enfant avec son client Discord, ses journaux et ses répertoires propres. Une configuration invalide ou un arrêt enfant est signalé, avec reprise à délai croissant quand approprié. Le superviseur maintient les autres enfants actifs.
+
+Le schéma de configuration couvre identité et activation, application et références de secrets, listes Discord autorisées, identité visuelle et messages, prompts, joueurs et personnages, lexique, destination Notion, modèles/paramètres et conservation. Valider notamment les doublons d'identité ou de racine, les chemins hors racine et les liens symboliques/jonctions qui contournent l'isolation. Le prototype utilise une seule configuration fictive sans présumer du profil des campagnes.
+
+Chaque campagne a une racine privée et sa propre base SQLite pour sessions, consentements, états et mémoire joueurs. Le stockage privé MJ est distinct, sous des accès système séparés ou équivalents, hors du processus des bots joueurs. Les entrées non relues sont elles-mêmes privées. Les processus enfants protègent contre les pannes. Les accès au système de fichiers et le périmètre des services déterminent la protection des données. Tester ces frontières explicitement.
+
+## Capture
+
+L'adaptateur Discord reçoit des paquets Opus par utilisateur consenti. Écrire des fragments bornés, décodables avec leurs métadonnées et finalisés progressivement. Garder un journal de session avec une origine UTC pour l'audit et une horloge monotone pour les décalages. Vérifier si l'adaptateur expose des temps RTP utilisables. À défaut, mesurer les limites d'une timeline basée sur l'arrivée et enregistrer les lacunes. À la reconnexion, ouvrir une nouvelle époque de transport reliée à la même session. Après crash, récupérer les fragments terminés et signaler les intervalles incomplets. FFmpeg intervient hors capture pour lire et vérifier les pistes.
+
+Séparer l'autorisation de commande, l'accord des personnes et l'état de capture. Mettre en pause avant toute écriture provenant d'un nouvel arrivant non consenti. Publier l'état au départ, en pause, à la reprise et à l'arrêt. Arrêter la capture si le statut vocal ou les consentements deviennent inconnus.
+
+## Traitements après session
+
+Une file persistante par campagne suit transcription, extraction factuelle, rédaction, validation et publication. L'ordonnancement global donne un seul traitement GPU à la fois et le worker reçoit un travail borné à une campagne. Les sorties versionnées sont écrites en temporaire puis finalisées avant l'avancement d'état. Une reprise conserve les étapes déjà terminées.
+
+Un worker Python transcrit les pistes indépendamment. L'export inclut version du schéma, session, locuteur, début et fin relatifs, texte et provenance du fragment. La VAD conserve le repère temporel d'origine. L'adaptateur Ollama, local uniquement, traite des fenêtres avec recouvrement contrôlé, fusionne les faits dédoublonnés et produit deux livrables. Les références aux segments survivent à la fusion. Le modèle narratif reçoit le relevé approuvé et des connaissances autorisées.
+
+SQLite conserve les IDs Notion et une clé de session stable. L'adaptateur sérialise la création pour une session et réconcilie la destination avec une propriété Session ID après un résultat ambigu avant toute nouvelle création. Une page créée est ensuite mise à jour par son ID. L'intégration Notion par campagne accède seulement à sa destination joueurs. Les réponses et publications utilisent une projection approuvée de la mémoire, avec vérification d'accès avant récupération. Les propositions de mise à jour de fiches passent par une file de validation humaine.

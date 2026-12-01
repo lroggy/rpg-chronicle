@@ -1,0 +1,13 @@
+# Roadmap
+
+| Jalon | État | Critères d'acceptation |
+|---|---|---|
+| 0. Socle local | Vérifié sous Windows | Installation immuable, lint, compilation et test de l'entrée compilée réussis. Documentation et exclusions vérifiées. |
+| 1. Prototype vocal DAVE | À faire, bloquant | Dans un salon Discord privé sous Windows, le bot négocie DAVE et deux volontaires consentants obtiennent chacun une piste Opus lisible et attribuée au bon ID. Deux prises, incluant paroles simultanées, arrivée/départ et reconnexion, gardent leurs pistes et repères. Pause et refus produisent zéro audio concerné. Mesurer l'écart de synchronisation sur un signal commun (objectif provisoire 250 ms maximum en réseau stable) et noter les pertes/décrochages. Conserver un relevé de test sans audio réel ni identifiants dans Git. Faire valider le résultat avant le jalon 2. |
+| 2. Enregistrement multicampagne | À faire après validation DAVE | Deux bots issus du même code tournent en parallèle avec des configurations distinctes. Désactiver ou faire tomber l'un laisse l'autre actif. Vérifier les refus hors périmètre, retraits d'accord, reconnexions, écritures progressives et récupération après arrêt forcé. Tester le cloisonnement stockage, secrets et accès système. |
+| 3. Transcription locale | À faire | Un échantillon français consenti produit du JSON segmenté, daté, attribué et trié, avec chevauchements conservés. Une relance à partir des pistes ne nécessite pas Discord. Le lexique est configurable. Une inférence CTranslate2 sur le GPU de l'hôte est mesurée. |
+| 4. Compte-rendu et chronique | À faire | Une session longue dépasse le contexte d'une requête et fournit deux livrables distincts. Un jeu annoté teste faits, hypothèses, intentions, règles et hors-jeu. Les faits renvoient à leur source et les incertitudes sont visibles. |
+| 5. Notion et mémoire | À faire | Un timeout après création suivi d'une relance laisse une seule page par session. Les deux textes approuvés y figurent. Une question cite les sessions accessibles, refuse les secrets MJ ou d'une autre campagne et signale les lacunes. Les fiches existantes exigent une validation humaine. |
+| 6. Exploitation et portabilité | À faire | Installation documentée et exécution native vérifiées sur Windows. Installation et tests sur Linux, rétention, sauvegarde/restauration et reprise des travaux validées. |
+
+Pour le prototype, conserver versions exactes, durée, liste des scénarios, état DAVE et résultats d'écoute/décodage. Si l'audio manque, se corrompt ou se mélange, documenter le résultat et évaluer un autre adaptateur avec le même protocole de test.

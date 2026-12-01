@@ -1,0 +1,21 @@
+# RPG Chronicle
+
+Application auto-hébergée pour enregistrer, transcrire et raconter des sessions de jeu de rôle sur Discord. Chaque campagne utilise son propre bot et ses propres données. Les traitements IA sont locaux. Les comptes-rendus approuvés peuvent être publiés dans Notion.
+
+Ce dépôt contient le socle de développement. Le binaire de vérification affiche le nom et la version du projet. La réception vocale multipiste sous DAVE est le prochain jalon.
+
+## Démarrage
+
+Avec Node.js 24 et [Corepack](https://yarnpkg.com/corepack) installé, lancer depuis la racine du dépôt.
+
+```text
+corepack yarn install --immutable
+corepack yarn lint
+corepack yarn build
+corepack yarn test
+node dist/index.js
+```
+
+[Installation Windows](docs/WINDOWS_SETUP.md) · [Roadmap](ROADMAP.md) · [Cahier des charges](docs/PROJECT.md) · [Architecture](docs/ARCHITECTURE.md) · [Décisions](docs/DECISIONS.md) · [Changelog](CHANGELOG.md)
+
+Les futures configurations réelles iront dans local/, les secrets dans .env ou un magasin local, les données dans data/. Le dépôt est public. Utiliser uniquement des exemples fictifs.
