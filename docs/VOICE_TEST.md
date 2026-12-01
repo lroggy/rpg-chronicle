@@ -31,3 +31,7 @@ Chaque ID correspond à un fichier .packets contenant les paquets Opus avec leur
 5. Conserver un relevé anonymisé avec versions Windows, Node, dépendances, nombre de participants, indices DAVE, durées, attribution, écart mesuré, pauses et éventuels décrochages. La validation humaine de l'écoute conditionne la suite.
 
 La réception utilise les temps d'arrivée locaux, sensibles à la gigue réseau. Une coupure brutale peut perdre les dernières écritures du cache disque. La mesure réelle, la compréhension des deux voix et la stabilité pendant une reconnexion restent à confirmer en salon.
+
+## Essai avec un bot de lecture
+
+Activer playbackTest (booléen true) dans la configuration locale du test. Le responsable rejoint le vocal avec le bot de lecture, donne son propre accord puis sélectionne le compte du bot dans le menu avant de démarrer. Après le départ puis le retour du bot de lecture, renouveler son autorisation. Utiliser un extrait reconnaissable et parler seul, puis pendant la lecture.

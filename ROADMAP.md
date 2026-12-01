@@ -11,3 +11,5 @@
 | 6. Exploitation et portabilité | À faire | Installation documentée et exécution native vérifiées sur Windows. Installation et tests sur Linux, rétention, sauvegarde/restauration et reprise des travaux validées. |
 
 Pour le prototype, conserver versions exactes, durée, liste des scénarios, état DAVE et résultats d'écoute/décodage. Si l'audio manque, se corrompt ou se mélange, documenter le résultat et évaluer un autre adaptateur avec le même protocole de test.
+
+Essai Windows du 1er décembre 2026 : prise solo sous DAVE exportée et reconnue par le participant, phrase intelligible jusqu’au bout. Séparation, synchronisation et reconnexion restent à valider en salon.

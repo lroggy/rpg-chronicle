@@ -53,6 +53,14 @@ export class Session {
     return this.members.size > 0 && [...this.members].every(id => this.consents.has(id));
   }
 
+  authorizePlayback(actor: string, operator: string, target: { id: string; bot: boolean }) {
+    if (actor !== operator || !this.members.has(actor) || this.recording ||
+        !target.bot || !this.members.has(target.id)) return false;
+    this.event('autorisation-lecture', { actor, id: target.id });
+    this.consents.add(target.id);
+    return true;
+  }
+
   start() {
     if (!this.unanimous) throw new Error('Accords incomplets');
     this.event('enregistrement');

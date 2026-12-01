@@ -119,3 +119,21 @@ test('les pistes gardent une origine commune et le silence entre deux prises', (
   expect(b.subarray(44, 44 + later * 96).every(v => v === 0)).toBe(true);
   expect(b.readUInt32LE(40)).toBe(later * 96 + 1920);
 });
+
+test('autorisation du bot de lecture par le responsable présent', () => {
+  capture(directory(), `
+    session.roster([a,b]);
+    assert.equal(session.authorizePlayback(b,a,{id:b,bot:true}),false);
+    assert.equal(session.authorizePlayback(a,a,{id:b,bot:false}),false);
+    assert.equal(session.authorizePlayback(a,a,{id:'absent',bot:true}),false);
+    assert.equal(session.authorizePlayback(a,a,{id:b,bot:true}),true);
+    assert.throws(() => session.start());
+    session.consent(a,true);
+    session.start();
+    assert.equal(session.authorizePlayback(a,a,{id:b,bot:true}),false);
+    session.roster([a]);
+    session.roster([a,b]);
+    assert.throws(() => session.start());
+    encoder.delete();
+  `);
+});

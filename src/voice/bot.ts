@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, UserSelectMenuBuilder } from 'discord.js';
 import { joinVoiceChannel, VoiceConnectionStatus as Status } from '@discordjs/voice';
 import { Session } from './session.js';
 
@@ -12,6 +12,7 @@ interface Config {
   channelId: string;
   operatorId: string;
   tokenEnv: string;
+  playbackTest?: boolean;
 }
 
 export async function record(path: string) {
@@ -109,13 +110,22 @@ export async function record(path: string) {
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(actions.map(([key, label, style]) =>
       new ButtonBuilder().setCustomId(sessionId + ':' + key).setLabel(label).setStyle(style)));
     client.on(Events.InteractionCreate, async interaction => {
-      if (!interaction.isButton() || interaction.channelId !== channel.id || interaction.guildId !== guild.id ||
+      if ((!interaction.isButton() && !interaction.isUserSelectMenu()) || interaction.channelId !== channel.id || interaction.guildId !== guild.id ||
           !interaction.customId.startsWith(sessionId + ':') || stopped) return;
       try {
         roster();
         const id = interaction.user.id;
         const action = interaction.customId.split(':')[1];
         if (!session.members.has(id)) { await interaction.reply({ content: 'Rejoins le salon vocal.', ephemeral: true }); return; }
+        if (interaction.isUserSelectMenu()) {
+          const target = interaction.users.first();
+          const accepted = c.playbackTest === true && action === 'playback' && target &&
+            session.authorizePlayback(id, c.operatorId, target);
+          await interaction.reply(accepted
+            ? `Piste de test autorisée pour le bot ${target.username}.`
+            : { content: 'Le responsable peut autoriser un bot présent dans le salon pendant une pause.', ephemeral: true });
+          return;
+        }
         if (action === 'yes' || action === 'no') {
           session.consent(id, action === 'yes');
           await interaction.reply(action === 'yes' ? 'Accord enregistré.' : 'Consentement retiré. Capture suspendue.');
@@ -151,7 +161,12 @@ export async function record(path: string) {
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     roster();
-    await channel.send({ content: 'Capture en pause. Ce test enregistre une piste locale par personne. Chaque participant peut refuser, retirer son accord ou suspendre la capture. Le responsable lance la prise après accord unanime.', components: [row] });
+    const components: (typeof row | ActionRowBuilder<UserSelectMenuBuilder>)[] = [row];
+    if (c.playbackTest === true) {
+      components.push(new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(new UserSelectMenuBuilder()
+        .setCustomId(sessionId + ':playback').setPlaceholder('Autoriser la piste du bot de lecture')));
+    }
+    await channel.send({ content: 'Capture en pause. Ce test enregistre une piste locale par personne. Chaque participant peut refuser, retirer son accord ou suspendre la capture. Le responsable lance la prise après accord unanime.', components });
     console.log('Session de test', session.directory);
   } catch (error) {
     client.destroy();

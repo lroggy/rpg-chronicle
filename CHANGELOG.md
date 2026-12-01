@@ -6,3 +6,4 @@
 - Ajout des instructions de reprise, du cahier des charges, de l'architecture multicampagne, des décisions, de l'installation Windows et des critères d'acceptation.
 - Extension des exclusions Git aux secrets, configurations privées et données de campagne.
 - Prototype vocal à consentement unanime, capture Opus multipiste et export WAV local relançable.
+- Ajout du mode de test avec autorisation explicite de la piste du bot de lecture.
