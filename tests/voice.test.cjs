@@ -137,3 +137,25 @@ test('autorisation du bot de lecture par le responsable présent', () => {
     encoder.delete();
   `);
 });
+
+test('accord oral préalable, arrivée et retrait individuel', () => {
+  capture(directory(), `
+    session.roster([a]);
+    assert.throws(() => session.start());
+    assert.throws(() => session.start(b));
+    session.start(a);
+    session.roster([a,b]);
+    assert.equal(session.recording,false);
+    session.start(a);
+    assert.equal(session.consents.has(b),true);
+    session.consent(b,false);
+    assert.throws(() => session.start(a));
+    session.roster([a]);
+    session.roster([a,b]);
+    assert.throws(() => session.start(a));
+    session.consent(b,true);
+    session.start(a);
+    session.pause('fin');
+    encoder.delete();
+  `);
+});

@@ -7,3 +7,4 @@
 - Extension des exclusions Git aux secrets, configurations privées et données de campagne.
 - Prototype vocal à consentement unanime, capture Opus multipiste et export WAV local relançable.
 - Ajout du mode de test avec autorisation explicite de la piste du bot de lecture.
+- Mode de consentement oral préalable configurable par campagne, avec maintien du retrait individuel.

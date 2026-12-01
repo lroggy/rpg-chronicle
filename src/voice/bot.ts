@@ -13,12 +13,15 @@ interface Config {
   operatorId: string;
   tokenEnv: string;
   playbackTest?: boolean;
+  consentMode?: 'discord' | 'oral';
 }
 
 export async function record(path: string) {
   const c: Config = JSON.parse(readFileSync(path, 'utf8'));
+  const oral = c.consentMode === 'oral';
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(c.campaign ?? '') ||
       !/^RPG_DISCORD_TOKEN_[A-Z0-9_]+$/.test(c.tokenEnv ?? '') ||
+      ![undefined, 'discord', 'oral'].includes(c.consentMode) ||
       ![c.applicationId, c.guildId, c.channelId, c.operatorId].every(id => typeof id === 'string' && /^\d{17,20}$/.test(id))) {
     throw new Error('Configuration vocale invalide');
   }
@@ -64,7 +67,7 @@ export async function record(path: string) {
       if (stopped) return;
       session.pause(reason);
       session.consents.clear();
-      void announce('Capture suspendue. ' + reason + '. Chaque participant doit redonner son accord.');
+      void announce('Capture suspendue. ' + reason + (oral ? '. Reprise manuelle par le responsable.' : '. Chaque participant doit redonner son accord.'));
     }
     client.on(Events.VoiceStateUpdate, (before, after) => {
       if (before.guild.id !== guild.id || before.channelId === after.channelId ||
@@ -103,7 +106,7 @@ export async function record(path: string) {
       });
     }
     const actions = [
-      ['yes', 'Je consens', ButtonStyle.Success], ['no', 'Retirer / refuser', ButtonStyle.Danger],
+      ['yes', oral ? 'Annuler mon refus' : 'Je consens', ButtonStyle.Success], ['no', 'Retirer / refuser', ButtonStyle.Danger],
       ['start', 'Démarrer / reprendre', ButtonStyle.Primary], ['pause', 'Pause', ButtonStyle.Secondary],
       ['stop', 'Terminer', ButtonStyle.Secondary],
     ] as const;
@@ -119,7 +122,7 @@ export async function record(path: string) {
         if (!session.members.has(id)) { await interaction.reply({ content: 'Rejoins le salon vocal.', ephemeral: true }); return; }
         if (interaction.isUserSelectMenu()) {
           const target = interaction.users.first();
-          const accepted = c.playbackTest === true && action === 'playback' && target &&
+          const accepted = !oral && c.playbackTest === true && action === 'playback' && target &&
             session.authorizePlayback(id, c.operatorId, target);
           await interaction.reply(accepted
             ? `Piste de test autorisée pour le bot ${target.username}.`
@@ -140,19 +143,20 @@ export async function record(path: string) {
           await interaction.reply('Session terminée.');
           stop();
         } else if (action === 'start') {
-          if (stopPending || !available() || !session.unanimous || session.recording) {
+          const agreementsReady = () => oral ? session.oralConsentAvailable : session.unanimous;
+          if (stopPending || !available() || !agreementsReady() || session.recording) {
             await interaction.reply('Démarrage impossible ou capture déjà active. Vérifiez DAVE, la présence du bot et les accords.');
             return;
           }
           const revision = session.revision;
           await interaction.reply('Démarrage de l’enregistrement local de chaque voix.');
           roster();
-          if (revision !== session.revision || !available() || !session.unanimous || stopPending) {
+          if (revision !== session.revision || !available() || !agreementsReady() || stopPending) {
             await announce('Démarrage annulé. Capture suspendue.');
             return;
           }
           for (const member of session.members) subscribe(member);
-          session.start();
+          session.start(oral ? id : undefined);
           session.event('dave', { privacyCodePresent: true });
         }
       } catch { failure(); }
@@ -162,11 +166,12 @@ export async function record(path: string) {
     process.once('SIGTERM', stop);
     roster();
     const components: (typeof row | ActionRowBuilder<UserSelectMenuBuilder>)[] = [row];
-    if (c.playbackTest === true) {
+    if (!oral && c.playbackTest === true) {
       components.push(new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(new UserSelectMenuBuilder()
         .setCustomId(sessionId + ':playback').setPlaceholder('Autoriser la piste du bot de lecture')));
     }
-    await channel.send({ content: 'Capture en pause. Ce test enregistre une piste locale par personne. Chaque participant peut refuser, retirer son accord ou suspendre la capture. Le responsable lance la prise après accord unanime.', components });
+    const instructions = oral ? 'Le responsable démarre sur la base des accords oraux déjà reçus. Chaque personne peut suspendre la capture ou retirer son accord.' : 'Chaque participant peut refuser, retirer son accord ou suspendre la capture. Le responsable lance la prise après accord unanime.';
+    await channel.send({ content: 'Capture en pause. Ce test enregistre une piste locale par personne. ' + instructions, components });
     console.log('Session de test', session.directory);
   } catch (error) {
     client.destroy();

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 export class Session {
   readonly members = new Set<string>();
   readonly consents = new Set<string>();
+  private refusals = new Set<string>();
   recording = false;
   revision = 0;
   private tracks = new Map<string, number>();
@@ -41,9 +42,13 @@ export class Session {
 
   consent(id: string, granted: boolean) {
     if (!this.members.has(id)) return;
-    if (granted) this.consents.add(id);
+    if (granted) {
+      this.refusals.delete(id);
+      this.consents.add(id);
+    }
     else {
       this.pause('retrait');
+      this.refusals.add(id);
       this.consents.delete(id);
     }
     this.event('consentement', { id, granted });
@@ -51,6 +56,10 @@ export class Session {
 
   get unanimous() {
     return this.members.size > 0 && [...this.members].every(id => this.consents.has(id));
+  }
+
+  get oralConsentAvailable() {
+    return this.members.size > 0 && [...this.members].every(id => !this.refusals.has(id));
   }
 
   authorizePlayback(actor: string, operator: string, target: { id: string; bot: boolean }) {
@@ -61,7 +70,12 @@ export class Session {
     return true;
   }
 
-  start() {
+  start(oralWitness?: string) {
+    if (oralWitness !== undefined) {
+      if (!this.members.has(oralWitness) || !this.oralConsentAvailable) throw new Error('Accord oral indisponible');
+      this.event('accord-oral-préalable', { responsable: oralWitness, participants: [...this.members] });
+      for (const id of this.members) this.consents.add(id);
+    }
     if (!this.unanimous) throw new Error('Accords incomplets');
     this.event('enregistrement');
     this.recording = true;
