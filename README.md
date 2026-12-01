@@ -2,7 +2,7 @@
 
 Application auto-hébergée pour enregistrer, transcrire et raconter des sessions de jeu de rôle sur Discord. Chaque campagne utilise son propre bot et ses propres données. Les traitements IA sont locaux. Les comptes-rendus approuvés peuvent être publiés dans Notion.
 
-Ce dépôt contient le socle de développement. Le binaire de vérification affiche le nom et la version du projet. La réception vocale multipiste sous DAVE est le prochain jalon.
+Ce dépôt contient le socle de développement. Le binaire de vérification affiche le nom et la version du projet. Le prototype vocal enregistre des pistes Opus individuelles et les exporte en WAV. La validation DAVE en salon Discord reste à effectuer. Voir le [guide du prototype](docs/VOICE_TEST.md).
 
 ## Démarrage
 

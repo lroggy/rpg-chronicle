@@ -1,0 +1,33 @@
+# Essai du prototype vocal
+
+## Préparer le salon
+
+Créer une application Discord dédiée, ajouter son bot au serveur de test et lui accorder Voir le salon, Se connecter et Envoyer des messages dans le chat du salon vocal. Les boutons utilisent ce chat. Activer le mode développeur de Discord pour copier les identifiants. Le responsable doit lui-même rejoindre le vocal. Utiliser un salon privé avec deux personnes et le bot de test comme seuls participants.
+
+Copier examples/voice.json dans local/campaigns/essai.json. Remplacer applicationId, guildId, channelId et operatorId par les ID de l'application, du serveur, du salon vocal et du compte responsable. Le champ campaign détermine le sous-dossier privé sous data/. Renseigner RPG_DISCORD_TOKEN_EXAMPLE dans .env à la racine du dépôt. Garder la valeur sur la machine.
+
+```text
+corepack yarn install --immutable
+corepack yarn build
+corepack yarn voice record local/campaigns/essai.json
+```
+
+Le bot rejoint le salon en pause et publie ses boutons. Chaque personne clique sur **Je consens**. Le responsable clique sur **Démarrer / reprendre**. Le bot vérifie la présence d'un code DAVE actif avant le démarrage et pendant la capture. Tout participant peut suspendre ou retirer son accord. Un changement de composition suspend la prise. Une reconnexion vocale demande de nouveaux accords. Le bouton **Terminer** clôt la session. En cas d'arrêt du processus, relancer le bot crée une nouvelle session.
+
+## Écouter et valider
+
+Le terminal affiche le dossier de session. Après la prise, exporter en remplaçant le chemin ci-dessous par celui affiché.
+
+```text
+corepack yarn voice export data/essai/ID-DE-SESSION
+```
+
+Chaque ID correspond à un fichier .packets contenant les paquets Opus avec leur temps d'arrivée monotone en millisecondes, puis à un WAV mono 48 kHz après export. Importer les WAV à l'origine zéro dans un éditeur multipiste. Les silences préservent les décalages et les pauses. L'export est relançable et signale une fin de paquet tronquée. Le journal events.jsonl conserve les changements de participants, accords, pauses et démarrages. Les données restent privées. Effacer le dossier de test après validation selon l'accord des participants.
+
+1. Avant tout accord puis avec un seul accord, parler et vérifier que le démarrage est refusé et qu'aucune piste n'apparaît.
+2. Enregistrer deux phrases reconnaissables en alternance, puis simultanément. Vérifier à l'écoute les deux identités et l'absence de mélange. Avec un signal commun capté simultanément par les deux microphones, mesurer dans les WAV l'écart de début. Objectif provisoire en réseau stable ≤ 250 ms.
+3. Prononcer des marqueurs distincts pendant une pause, après un retrait, à l'arrivée d'un participant et lors de la reprise autorisée. Vérifier l'absence de tous les marqueurs interdits. Faire sortir puis revenir une personne et renouveler son accord.
+4. Interrompre la connexion du bot, la rétablir, renouveler les accords et refaire une prise. Vérifier les lacunes dans la chronologie. Couper ensuite le processus pendant une prise et exporter les fichiers existants.
+5. Conserver un relevé anonymisé avec versions Windows, Node, dépendances, nombre de participants, indices DAVE, durées, attribution, écart mesuré, pauses et éventuels décrochages. La validation humaine de l'écoute conditionne la suite.
+
+La réception utilise les temps d'arrivée locaux, sensibles à la gigue réseau. Une coupure brutale peut perdre les dernières écritures du cache disque. La mesure réelle, la compréhension des deux voix et la stabilité pendant une reconnexion restent à confirmer en salon.

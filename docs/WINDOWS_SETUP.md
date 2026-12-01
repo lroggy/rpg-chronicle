@@ -28,3 +28,5 @@ Prévoir [FFmpeg et ffprobe pour Windows](https://ffmpeg.org/download.html#build
 Au jalon transcription, installer [Python 3.12 x64](https://www.python.org/downloads/windows/) et créer un environnement .venv local. Vérifier la compatibilité des roues Faster-Whisper et CTranslate2 et des DLL NVIDIA sur Windows avant de verrouiller leurs versions. Contrôler les bibliothèques selon le [guide Blackwell](https://docs.nvidia.com/cuda/blackwell-compatibility-guide/) et relever le résultat avec un modèle multilingue et un court échantillon français sur CUDA.
 
 Au jalon génération, installer [Ollama natif pour Windows](https://docs.ollama.com/windows), désactiver le cloud via OLLAMA_NO_CLOUD=1, redémarrer puis vérifier que le serveur écoute sur 127.0.0.1. Charger un modèle local et valider sa répartition CPU/GPU avec ollama ps. Les modèles et fichiers de campagne sont exclus de Git. [Configuration locale Ollama](https://docs.ollama.com/faq)
+
+Le [guide du prototype vocal](VOICE_TEST.md) décrit les permissions, le fichier de configuration et la recette. Le prototype exporte directement les WAV avec son décodeur local. FFmpeg est facultatif pour cet essai.

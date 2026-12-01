@@ -1,0 +1,8 @@
+{
+  "campaign": "essai",
+  "applicationId": "00000000000000001",
+  "guildId": "00000000000000002",
+  "channelId": "00000000000000003",
+  "operatorId": "00000000000000004",
+  "tokenEnv": "RPG_DISCORD_TOKEN_EXAMPLE"
+}

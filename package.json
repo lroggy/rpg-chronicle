@@ -10,7 +10,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "test": "yarn build && jest --runInBand"
+    "test": "yarn build && jest --runInBand",
+    "voice": "node --env-file-if-exists=.env dist/voice/cli.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -19,5 +20,10 @@
     "jest": "30.5.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0"
+  },
+  "dependencies": {
+    "@discordjs/voice": "0.19.2",
+    "discord.js": "14.28.1",
+    "opusscript": "0.0.8"
   }
 }

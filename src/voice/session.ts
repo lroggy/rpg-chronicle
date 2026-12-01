@@ -1,0 +1,77 @@
+import { appendFileSync, closeSync, mkdirSync, openSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
+
+export class Session {
+  readonly members = new Set<string>();
+  readonly consents = new Set<string>();
+  recording = false;
+  revision = 0;
+  private tracks = new Map<string, number>();
+  private origin = performance.now();
+
+  constructor(readonly directory: string, private readonly releaseStreams?: () => void) {
+    mkdirSync(directory, { recursive: true });
+    this.event('session', { utc: new Date().toISOString(), format: 1 });
+  }
+
+  event(type: string, detail: object = {}) {
+    appendFileSync(join(this.directory, 'events.jsonl'), JSON.stringify({
+      ms: Math.round(performance.now() - this.origin), type, ...detail,
+    }) + '\n');
+  }
+
+  pause(reason: string) {
+    this.recording = false;
+    this.revision++;
+    this.releaseStreams?.();
+    for (const fd of this.tracks.values()) closeSync(fd);
+    this.tracks.clear();
+    this.event('pause', { reason });
+  }
+
+  roster(ids: Iterable<string>) {
+    const next = new Set(ids);
+    if (this.members.size === next.size && [...next].every(id => this.members.has(id))) return;
+    this.pause('composition du salon');
+    for (const id of this.consents) if (!next.has(id)) this.consents.delete(id);
+    this.members.clear();
+    for (const id of next) this.members.add(id);
+    this.event('participants', { ids: [...next] });
+  }
+
+  consent(id: string, granted: boolean) {
+    if (!this.members.has(id)) return;
+    if (granted) this.consents.add(id);
+    else {
+      this.pause('retrait');
+      this.consents.delete(id);
+    }
+    this.event('consentement', { id, granted });
+  }
+
+  get unanimous() {
+    return this.members.size > 0 && [...this.members].every(id => this.consents.has(id));
+  }
+
+  start() {
+    if (!this.unanimous) throw new Error('Accords incomplets');
+    this.event('enregistrement');
+    this.recording = true;
+  }
+
+  packet(id: string, opus: Buffer) {
+    if (!this.recording || !this.consents.has(id) || !this.members.has(id)) return;
+    if (!/^\d{17,20}$/.test(id) || !opus.length || opus.length > 65535) throw new Error('Paquet invalide');
+    let fd = this.tracks.get(id);
+    if (fd === undefined) {
+      fd = openSync(join(this.directory, id + '.packets'), 'a');
+      this.tracks.set(id, fd);
+    }
+    const record = Buffer.allocUnsafe(6 + opus.length);
+    record.writeUInt32LE(Math.round(performance.now() - this.origin));
+    record.writeUInt16LE(opus.length, 4);
+    opus.copy(record, 6);
+    let offset = 0;
+    while (offset < record.length) offset += writeSync(fd, record, offset, record.length - offset);
+  }
+}
