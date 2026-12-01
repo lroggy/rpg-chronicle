@@ -30,7 +30,7 @@ Chaque ID correspond à un fichier .packets contenant les paquets Opus avec leur
 4. Interrompre la connexion du bot, la rétablir, renouveler les accords et refaire une prise. Vérifier les lacunes dans la chronologie. Couper ensuite le processus pendant une prise et exporter les fichiers existants.
 5. Conserver un relevé anonymisé avec versions Windows, Node, dépendances, nombre de participants, indices DAVE, durées, attribution, écart mesuré, pauses et éventuels décrochages. La validation humaine de l'écoute conditionne la suite.
 
-La réception utilise les temps d'arrivée locaux, sensibles à la gigue réseau. Une coupure brutale peut perdre les dernières écritures du cache disque. La mesure réelle, la compréhension des deux voix et la stabilité pendant une reconnexion restent à confirmer en salon.
+La réception utilise les temps d'arrivée locaux, sensibles à la gigue réseau. Une coupure brutale peut perdre les dernières écritures du cache disque. Le relevé des essais en salon figure dans ROADMAP.md.
 
 ## Essai avec un bot de lecture
 
