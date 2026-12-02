@@ -19,3 +19,5 @@ node dist/index.js
 [Installation Windows](docs/WINDOWS_SETUP.md) · [Roadmap](ROADMAP.md) · [Cahier des charges](docs/PROJECT.md) · [Architecture](docs/ARCHITECTURE.md) · [Décisions](docs/DECISIONS.md) · [Changelog](CHANGELOG.md)
 
 Les futures configurations réelles iront dans local/, les secrets dans .env ou un magasin local, les données dans data/. Le dépôt est public. Utiliser uniquement des exemples fictifs.
+
+La [transcription française locale](docs/TRANSCRIPTION.md) convertit les WAV en segments horodatés et attribués aux locuteurs.

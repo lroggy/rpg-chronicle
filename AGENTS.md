@@ -1,6 +1,6 @@
 # Instructions pour Codex
 
-Lire README.md, ROADMAP.md, docs/PROJECT.md, docs/ARCHITECTURE.md, docs/DECISIONS.md et docs/WINDOWS_SETUP.md à la reprise. La prochaine étape est le prototype de réception Discord. Attendre sa validation réelle sous DAVE avant les étapes suivantes.
+Lire README.md, ROADMAP.md, docs/PROJECT.md, docs/ARCHITECTURE.md, docs/DECISIONS.md et docs/WINDOWS_SETUP.md à la reprise. Consulter la roadmap pour les essais vocaux encore ouverts. La réception multipiste sous DAVE a été validée à l’écoute et le travail de transcription locale est engagé à la demande du propriétaire.
 
 - Privilégier Windows natif et garder le code portable sous Linux. Séparer logique métier et adaptateurs. Maintenir un moteur générique et une configuration par campagne.
 - Utiliser des branches de fonctionnalité et des Conventional Commits. Exécuter yarn lint, yarn build et yarn test avant chaque commit. Mettre à jour la documentation, les décisions et la roadmap selon les changements.

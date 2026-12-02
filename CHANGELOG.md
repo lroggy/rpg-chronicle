@@ -8,3 +8,4 @@
 - Prototype vocal à consentement unanime, capture Opus multipiste et export WAV local relançable.
 - Ajout du mode de test avec autorisation explicite de la piste du bot de lecture.
 - Mode de consentement oral préalable configurable par campagne, avec maintien du retrait individuel.
+- Transcription française locale hors session avec Faster-Whisper sur CUDA, lexique par campagne et export JSON chronologique.

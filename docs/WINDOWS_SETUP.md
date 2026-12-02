@@ -30,3 +30,5 @@ Au jalon transcription, installer [Python 3.12 x64](https://www.python.org/downl
 Au jalon génération, installer [Ollama natif pour Windows](https://docs.ollama.com/windows), désactiver le cloud via OLLAMA_NO_CLOUD=1, redémarrer puis vérifier que le serveur écoute sur 127.0.0.1. Charger un modèle local et valider sa répartition CPU/GPU avec ollama ps. Les modèles et fichiers de campagne sont exclus de Git. [Configuration locale Ollama](https://docs.ollama.com/faq)
 
 Le [guide du prototype vocal](VOICE_TEST.md) décrit les permissions, le fichier de configuration et la recette. Le prototype exporte directement les WAV avec son décodeur local. FFmpeg est facultatif pour cet essai.
+
+Le [guide de transcription](TRANSCRIPTION.md) décrit le parcours GPU vérifié sur Windows et les versions utilisées.

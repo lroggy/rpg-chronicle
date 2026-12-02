@@ -3,7 +3,7 @@ import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  { ignores: ['dist/**', 'coverage/**', '.yarn/**', 'local/**', 'data/**', 'private/**'] },
+  { ignores: ['dist/**', 'coverage/**', '.yarn/**', '.venv/**', 'models/**', 'local/**', 'data/**', 'private/**'] },
   js.configs.recommended,
   {
     files: ['**/*.ts'],

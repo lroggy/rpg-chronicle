@@ -1,0 +1,33 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from transcribe import transcribe_session
+
+
+class TranscriptionTest(unittest.TestCase):
+    def test_overlap_rerun_and_interrupted_job(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            speakers = ["10000000000000001", "10000000000000002"]
+            for speaker in speakers:
+                (folder / (speaker + ".wav")).touch()
+
+            def infer(filename, **options):
+                self.assertEqual(options["hotwords"], "Aurore")
+                start = 2 if Path(filename).stem == speakers[0] else 1
+                return [SimpleNamespace(start=start, end=3, text=" Bonjour ")], None
+
+            model = Mock()
+            model.transcribe.side_effect = infer
+            for _ in range(2):
+                result = transcribe_session(folder, model, {}, ["Aurore"])
+                self.assertEqual([s["speakerId"] for s in result["segments"]], speakers[::-1])
+                self.assertEqual([s["endMs"] for s in result["segments"]], [3000, 3000])
+            previous = (folder / "transcript.json").read_bytes()
+            model.transcribe.side_effect = [([], None), RuntimeError("interruption")]
+            with self.assertRaises(RuntimeError):
+                transcribe_session(folder, model, {}, [])
+            self.assertEqual((folder / "transcript.json").read_bytes(), previous)
