@@ -1,5 +1,6 @@
 import { closeSync, openSync, readSync, readdirSync, renameSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import OpusScript from 'opusscript';
 
 function read(fd: number, buf: Buffer) {
@@ -20,7 +21,7 @@ function write(fd: number, buf: Buffer, position: number) {
 export function exportTrack(file: string, target: string) {
   const decoder = new OpusScript(48000, 1, OpusScript.Application.VOIP);
   const input = openSync(file, 'r');
-  const temp = target + '.partial';
+  const temp = target + '.' + randomUUID() + '.partial';
   let output: number | undefined;
   let end = 0;
   let partial = false;

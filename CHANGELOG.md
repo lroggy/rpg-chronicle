@@ -9,3 +9,4 @@
 - Ajout du mode de test avec autorisation explicite de la piste du bot de lecture.
 - Mode de consentement oral préalable configurable par campagne, avec maintien du retrait individuel.
 - Transcription française locale hors session avec Faster-Whisper sur CUDA, lexique par campagne et export JSON chronologique.
+- Fin de session Discord avec export et transcription automatiques, dialogue local lisible et relance sur échec.

@@ -39,3 +39,5 @@ Activer playbackTest (booléen true) dans la configuration locale du test. Le re
 ## Accord oral préalable
 
 Avec consentMode réglé sur oral dans la configuration locale, le responsable présent démarre la prise sur la base des accords déjà reçus. Le journal local conserve la liste des présents et le responsable à chaque démarrage. Aucun clic individuel ni autorisation distincte du bot de lecture ne sont nécessaires. Un changement de participants suspend la capture jusqu’à la reprise manuelle. Un refus bloque la prise tant que la personne est présente, y compris si elle revient dans la même session. Elle peut annuler son refus avec le bouton prévu. La valeur discord ou un champ absent conserve le fonctionnement par accords individuels.
+
+Après Terminer, le traitement automatique et sa relance sont décrits dans le [guide de transcription](TRANSCRIPTION.md).

@@ -36,6 +36,28 @@ function capture(dir, code) {
   run(['--input-type=module', '-e', setup + code, dir]);
 }
 
+test('traitement hors Discord : capture ouverte, session vide et ancienne session arrêtée', () => {
+  const dir = directory();
+  run(['--input-type=module', '-e', `
+    import { processSession } from './dist/voice/process.js';
+    import { writeFileSync, mkdirSync } from 'node:fs';
+    import assert from 'node:assert/strict';
+    process.chdir(process.argv[1]);
+    const id = '10000000-0000-4000-8000-000000000001';
+    const folder = 'data/essai/' + id;
+    mkdirSync(folder, {recursive:true});
+    writeFileSync('config.json', '{"campaign":"essai"}');
+    const journal = folder + '/events.jsonl';
+    writeFileSync(journal, '{"type":"pause","reason":"pause manuelle"}');
+    await assert.rejects(processSession('config.json',id), /Clôturer/);
+    for (const reason of ['fin demandée','arrêt']) {
+      writeFileSync(journal, JSON.stringify({type:'pause',reason}));
+      assert.equal(await processSession('config.json',id),false);
+    }
+    await assert.rejects(processSession('config.json','../ailleurs'), /invalide/);
+  `, dir]);
+});
+
 test('accord unanime, retrait, pause et nouveau consentement après retour', () => {
   const dir = directory();
   capture(dir, `
@@ -158,4 +180,63 @@ test('accord oral préalable, arrivée et retrait individuel', () => {
     session.pause('fin');
     encoder.delete();
   `);
+});
+
+test('Terminer ferme la capture, évite un doublon et permet au responsable de relancer après son départ', () => {
+  const dir = directory();
+  run(['--experimental-test-module-mocks', '--input-type=module', '-e', `
+    import { EventEmitter } from 'node:events';
+    import { mock } from 'node:test';
+    import assert from 'node:assert/strict';
+    import fs from 'node:fs';
+    import path from 'node:path';
+    import * as discord from 'discord.js';
+    import * as voice from '@discordjs/voice';
+    const id = '10000000000000001', bot = '10000000000000002';
+    const messages = [];
+    const guild = {id, voiceStates:{cache:new discord.Collection([[id,{id,channelId:id}]])}};
+    const channel = {id,guildId:id,guild,type:discord.ChannelType.GuildVoice,
+      send: async m => {messages.push(m)}};
+    let client;
+    class Client extends EventEmitter {
+      constructor(){super();client=this}
+      user={id:bot};
+      channels={fetch:async()=>channel};
+      login(){this.emit(discord.Events.ClientReady);return Promise.resolve()}
+      destroy(){this.closed=true}
+    }
+    const conn = Object.assign(new EventEmitter(), {state:{status:'ready'},receiver:{subscriptions:new Map()},
+      destroy(){this.state.status='destroyed'}});
+    mock.module('discord.js',{namedExports:{Client,ActionRowBuilder:discord.ActionRowBuilder,ButtonBuilder:discord.ButtonBuilder,ButtonStyle:discord.ButtonStyle,ChannelType:discord.ChannelType,Events:discord.Events,GatewayIntentBits:discord.GatewayIntentBits,UserSelectMenuBuilder:discord.UserSelectMenuBuilder}});
+    mock.module('@discordjs/voice',{namedExports:{VoiceConnectionStatus:voice.VoiceConnectionStatus,joinVoiceChannel:()=>conn}});
+    let jobs=0, rejectJob;
+    mock.module('./dist/voice/process.js',{namedExports:{processInBackground:async()=>{
+      jobs++;assert.equal(conn.state.status,'destroyed');
+      if(jobs===1)await new Promise((_,reject)=>{rejectJob=reject});
+    }}});
+    const {record}=await import('./dist/voice/bot.js');
+    process.chdir(process.argv[1]);
+    process.env.RPG_DISCORD_TOKEN_TEST='fiction';
+    fs.writeFileSync('config.json',JSON.stringify({campaign:'essai',applicationId:bot,guildId:id,channelId:id,operatorId:id,tokenEnv:'RPG_DISCORD_TOKEN_TEST'}));
+    await record('config.json');
+    const session=fs.readdirSync('data/essai')[0];
+    fs.writeFileSync(path.join('data/essai',session,id+'.packets'),'fixture');
+    const handler=client.listeners(discord.Events.InteractionCreate)[0];
+    const click=(action,user=id)=>handler({isButton:()=>true,isUserSelectMenu:()=>false,channelId:id,guildId:id,
+      customId:session+':'+action,user:{id:user},reply:async()=>{}});
+    const first=click('stop');
+    await new Promise(resolve=>setImmediate(resolve));
+    await click('stop');
+    assert.equal(jobs,1);
+    rejectJob(Error('modèle indisponible'));
+    await first;
+    assert.ok(messages.some(m=>m.components?.[0]?.components?.[0]?.data?.custom_id===session+':retry'));
+    guild.voiceStates.cache.clear();
+    await click('retry',bot);
+    assert.equal(jobs,1);
+    await click('retry');
+    assert.equal(jobs,2);
+    assert.ok(messages.some(m=>typeof m==='string' && m.includes('transcript.txt')));
+    assert.ok(client.closed);
+  `, dir]);
 });

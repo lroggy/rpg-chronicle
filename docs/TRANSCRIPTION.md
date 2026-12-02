@@ -1,6 +1,14 @@
 # Transcrire une session
 
-Après la prise, exporter les WAV avec la commande voice export du [guide vocal](VOICE_TEST.md). Depuis la racine du dépôt, remplacer ID-DE-SESSION par le nom du dossier de prise.
+Dans le chat du salon vocal, le responsable clique sur **Terminer**. Le bot ferme les pistes, quitte le vocal et lance sur le PC l’export puis la transcription. Le chat annonce la disponibilité du dialogue. Ouvrir le fichier local `data/<campagne>/<session>/transcript.txt` pour lire les répliques horodatées. Pour les nouvelles prises, le bot ajoute aux identifiants les noms visibles pendant la capture lorsqu’ils sont disponibles. Le contenu du dialogue reste sur le PC.
+
+Si le traitement échoue, les pistes restent disponibles. Consulter le diagnostic dans le terminal, corriger la cause et cliquer sur **Relancer le traitement** dans le même chat. Le responsable peut le faire après avoir quitté le vocal. Si le bot a été arrêté depuis l’échec, relancer toute la chaîne depuis la racine du dépôt avec l’identifiant du dossier de session.
+
+```text
+corepack yarn voice process local/campaigns/essai.json ID-DE-SESSION
+```
+
+La commande vérifie la clôture dans le journal de la session. Si les WAV sont déjà exportés, la commande Python suivante permet aussi de recalculer uniquement le JSON.
 
 ```powershell
 .venv\Scripts\python.exe transcription/transcribe.py local/campaigns/essai.json ID-DE-SESSION

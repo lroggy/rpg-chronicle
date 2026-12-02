@@ -13,3 +13,5 @@
 Pour le prototype, conserver versions exactes, durée, liste des scénarios, état DAVE et résultats d'écoute/décodage. Si l'audio manque, se corrompt ou se mélange, documenter le résultat et évaluer un autre adaptateur avec le même protocole de test.
 
 Essai Windows du 1er décembre 2026 : prise solo sous DAVE exportée et reconnue par le participant, phrase intelligible jusqu’au bout. Une deuxième prise de 53,04 s avec un participant et un bot de lecture a produit deux pistes distinctes sous DAVE. Le participant a confirmé la séparation à l’écoute, y compris pendant environ 6 s de chevauchement. Restent à tester en salon deux microphones humains, la synchronisation sur un signal commun, les pauses et retraits, les arrivées et départs, la reconnexion et la récupération après arrêt brutal.
+
+Le bouton Terminer enchaîne la fermeture des pistes, leur export et la transcription locale. Le parcours de traitement a été vérifié sur une copie de prise à deux sources avec un échec provoqué puis une relance. La recette complète avec le nouveau bouton reste à vérifier en salon.

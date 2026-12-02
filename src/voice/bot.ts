@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, UserSelectMenuBuilder } from 'discord.js';
 import { joinVoiceChannel, VoiceConnectionStatus as Status } from '@discordjs/voice';
 import { Session } from './session.js';
+import { processInBackground } from './process.js';
 
 interface Config {
   campaign: string;
@@ -36,6 +37,7 @@ export async function record(path: string) {
     if (client.user?.id !== c.applicationId) throw new Error('Le token appartient à une autre application');
     const channel = await client.channels.fetch(c.channelId);
     if (channel?.type !== ChannelType.GuildVoice || channel.guildId !== c.guildId) throw new Error('Salon vocal non autorisé');
+    const statusChannel = channel;
     const guild = channel.guild;
     const sessionId = randomUUID();
 
@@ -45,6 +47,8 @@ export async function record(path: string) {
       for (const stream of connection.receiver.subscriptions.values()) stream.destroy();
     });
     let stopped = false;
+    let stopPending = false;
+    let retryAvailable = false;
     function stop() {
       if (stopped) return;
       stopped = true;
@@ -64,13 +68,13 @@ export async function record(path: string) {
     const available = () => !stopped && client.isReady() && guild.available && guild.members.me?.voice.channelId === c.channelId &&
       connection.state.status === Status.Ready && Boolean(connection.voicePrivacyCode);
     function interrupt(reason: string) {
-      if (stopped) return;
+      if (stopped || stopPending) return;
       session.pause(reason);
       session.consents.clear();
       void announce('Capture suspendue. ' + reason + (oral ? '. Reprise manuelle par le responsable.' : '. Chaque participant doit redonner son accord.'));
     }
     client.on(Events.VoiceStateUpdate, (before, after) => {
-      if (before.guild.id !== guild.id || before.channelId === after.channelId ||
+      if (stopPending || before.guild.id !== guild.id || before.channelId === after.channelId ||
           (before.channelId !== channel.id && after.channelId !== channel.id)) return;
       if (after.id === c.applicationId && before.channelId === channel.id) {
         interrupt('Le bot a quitté le salon autorisé');
@@ -82,7 +86,7 @@ export async function record(path: string) {
     client.on(Events.ShardDisconnect, () => interrupt('Connexion Discord interrompue'));
     client.on(Events.GuildUnavailable, g => { if (g.id === guild.id) interrupt('Serveur indisponible'); });
     connection.on('stateChange', (before, after) => {
-      if (stopped || before.status === after.status) return;
+      if (stopped || stopPending || before.status === after.status) return;
       if (before.status === Status.Ready) interrupt('Connexion vocale interrompue');
       if (after.status === Status.Ready) { roster(); void announce('Connexion vocale prête. Capture en pause.'); }
       if (after.status === Status.Disconnected) {
@@ -112,13 +116,37 @@ export async function record(path: string) {
     ] as const;
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(actions.map(([key, label, style]) =>
       new ButtonBuilder().setCustomId(sessionId + ':' + key).setLabel(label).setStyle(style)));
+    async function finishProcessing() {
+      try {
+        await processInBackground(path, sessionId);
+      } catch (error) {
+        console.error('Échec du traitement local', error);
+        retryAvailable = true;
+        const retry = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder()
+          .setCustomId(sessionId + ':retry').setLabel('Relancer le traitement').setStyle(ButtonStyle.Primary));
+        await statusChannel.send({ content: 'Le traitement local a échoué. Les pistes sont conservées. Le responsable peut relancer après correction.', components: [retry] });
+        return;
+      }
+      await statusChannel.send(`Transcription prête sur le PC : \`${session.directory}/transcript.txt\` (JSON dans le même dossier).`);
+      stop();
+    }
     client.on(Events.InteractionCreate, async interaction => {
       if ((!interaction.isButton() && !interaction.isUserSelectMenu()) || interaction.channelId !== channel.id || interaction.guildId !== guild.id ||
           !interaction.customId.startsWith(sessionId + ':') || stopped) return;
       try {
-        roster();
         const id = interaction.user.id;
         const action = interaction.customId.split(':')[1];
+        if (stopPending) {
+          if (action === 'retry' && retryAvailable && id === c.operatorId) {
+            retryAvailable = false;
+            await interaction.reply('Reprise du traitement local.').catch(() => console.error('Annonce de reprise non livrée'));
+            await finishProcessing();
+          } else {
+            await interaction.reply({ content: 'Capture terminée. Seul le responsable peut relancer un traitement en échec.', ephemeral: true });
+          }
+          return;
+        }
+        roster();
         if (!session.members.has(id)) { await interaction.reply({ content: 'Rejoins le salon vocal.', ephemeral: true }); return; }
         if (interaction.isUserSelectMenu()) {
           const target = interaction.users.first();
@@ -140,8 +168,15 @@ export async function record(path: string) {
         } else if (action === 'stop') {
           stopPending = true;
           session.pause('fin demandée');
-          await interaction.reply('Session terminée.');
-          stop();
+          connection.destroy();
+          if (!readdirSync(session.directory).some(name => /^\d{17,20}\.packets$/.test(name))) {
+            await interaction.reply('Session terminée sans piste audio.');
+            stop();
+            return;
+          }
+          await interaction.reply('Capture terminée. Export des pistes et transcription en cours sur le PC.')
+            .catch(() => console.error('Annonce de fin non livrée'));
+          await finishProcessing();
         } else if (action === 'start') {
           const agreementsReady = () => oral ? session.oralConsentAvailable : session.unanimous;
           if (stopPending || !available() || !agreementsReady() || session.recording) {
@@ -155,13 +190,16 @@ export async function record(path: string) {
             await announce('Démarrage annulé. Capture suspendue.');
             return;
           }
-          for (const member of session.members) subscribe(member);
+          for (const member of session.members) {
+            const name = guild.voiceStates.cache.get(member)?.member?.displayName;
+            if (name) session.event('locuteur', { id: member, nom: name });
+            subscribe(member);
+          }
           session.start(oral ? id : undefined);
           session.event('dave', { privacyCodePresent: true });
         }
       } catch { failure(); }
     });
-    let stopPending = false;
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     roster();
