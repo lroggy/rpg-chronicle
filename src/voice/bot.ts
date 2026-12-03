@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, UserSelectMenuBuilder } from 'discord.js';
+import { ActivityType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, UserSelectMenuBuilder } from 'discord.js';
 import { joinVoiceChannel, VoiceConnectionStatus as Status } from '@discordjs/voice';
+import type { VoiceControls } from './controls.js';
 import { Session } from './session.js';
 import { processInBackground } from './process.js';
 
@@ -11,13 +12,14 @@ interface Config {
   applicationId: string;
   guildId: string;
   channelId: string;
+  channelIds?: string[];
   operatorId: string;
   tokenEnv: string;
   playbackTest?: boolean;
   consentMode?: 'discord' | 'oral';
 }
 
-export async function record(path: string) {
+export async function record(path: string, selected?: string, onClose?: (message: string) => void): Promise<VoiceControls> {
   const c: Config = JSON.parse(readFileSync(path, 'utf8'));
   const oral = c.consentMode === 'oral';
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(c.campaign ?? '') ||
@@ -26,9 +28,14 @@ export async function record(path: string) {
       ![c.applicationId, c.guildId, c.channelId, c.operatorId].every(id => typeof id === 'string' && /^\d{17,20}$/.test(id))) {
     throw new Error('Configuration vocale invalide');
   }
+  if (selected) {
+    if (![c.channelId, ...(c.channelIds ?? [])].includes(selected)) throw new Error('Salon non autorisé');
+    c.channelId = selected;
+  }
   const token = process.env[c.tokenEnv];
   if (!token) throw new Error('Renseigner la variable locale ' + c.tokenEnv);
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
+  let abortSetup: (() => void) | undefined;
   try {
     await new Promise<void>((resolve, reject) => {
       client.once(Events.ClientReady, () => resolve());
@@ -37,30 +44,38 @@ export async function record(path: string) {
     if (client.user?.id !== c.applicationId) throw new Error('Le token appartient à une autre application');
     const channel = await client.channels.fetch(c.channelId);
     if (channel?.type !== ChannelType.GuildVoice || channel.guildId !== c.guildId) throw new Error('Salon vocal non autorisé');
+    if (channel.guild.members.me?.voice.channelId) throw new Error('Ce bot est déjà en vocal.');
     const statusChannel = channel;
     const guild = channel.guild;
     const sessionId = randomUUID();
 
     const connection = joinVoiceChannel({ channelId: channel.id, guildId: guild.id,
       adapterCreator: guild.voiceAdapterCreator, selfDeaf: false, selfMute: true, daveEncryption: true });
+    abortSetup = () => { if (connection.state.status !== Status.Destroyed) connection.destroy(); };
     const session = new Session(join('data', c.campaign, sessionId), () => {
       for (const stream of connection.receiver.subscriptions.values()) stream.destroy();
     });
     let stopped = false;
     let stopPending = false;
     let retryAvailable = false;
+    let finalMessage = 'Session terminée';
+    let refresh = () => {};
     function stop() {
       if (stopped) return;
       stopped = true;
       try { session.pause('arrêt'); }
       finally {
         if (connection.state.status !== Status.Destroyed) connection.destroy();
+        process.off('SIGINT', shutdown);
+        process.off('SIGTERM', shutdown);
         client.destroy();
+        onClose?.(finalMessage);
       }
     }
     function failure() {
       console.error('Incident de capture ou de signalisation. Session arrêtée.');
-      process.exitCode = 1;
+      finalMessage = 'Incident Discord ou audio. Capture arrêtée.';
+      if (!onClose) process.exitCode = 1;
       stop();
     }
     const announce = (message: string) => channel.send(message).catch(failure);
@@ -71,6 +86,7 @@ export async function record(path: string) {
       if (stopped || stopPending) return;
       session.pause(reason);
       session.consents.clear();
+      refresh();
       void announce('Capture suspendue. ' + reason + (oral ? '. Reprise manuelle par le responsable.' : '. Chaque participant doit redonner son accord.'));
     }
     client.on(Events.VoiceStateUpdate, (before, after) => {
@@ -81,6 +97,7 @@ export async function record(path: string) {
         return;
       }
       roster();
+      refresh();
       void announce('Composition du salon modifiée. Capture en pause.');
     });
     client.on(Events.ShardDisconnect, () => interrupt('Connexion Discord interrompue'));
@@ -88,7 +105,7 @@ export async function record(path: string) {
     connection.on('stateChange', (before, after) => {
       if (stopped || stopPending || before.status === after.status) return;
       if (before.status === Status.Ready) interrupt('Connexion vocale interrompue');
-      if (after.status === Status.Ready) { roster(); void announce('Connexion vocale prête. Capture en pause.'); }
+      if (after.status === Status.Ready) { roster(); refresh(); void announce('Connexion vocale prête. Capture en pause.'); }
       if (after.status === Status.Disconnected) {
         setTimeout(() => {
           if (!stopped && connection.state.status === Status.Disconnected &&
@@ -122,14 +139,111 @@ export async function record(path: string) {
       } catch (error) {
         console.error('Échec du traitement local', error);
         retryAvailable = true;
+        refresh();
         const retry = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder()
           .setCustomId(sessionId + ':retry').setLabel('Relancer le traitement').setStyle(ButtonStyle.Primary));
         await statusChannel.send({ content: 'Le traitement local a échoué. Les pistes sont conservées. Le responsable peut relancer après correction.', components: [retry] });
         return;
       }
+      finalMessage = 'Transcription prête sur le PC';
       await statusChannel.send(`Transcription prête sur le PC : \`${session.directory}/transcript.txt\` (JSON dans le même dossier).`);
       stop();
     }
+    abortSetup = stop;
+    roster();
+    const components: (typeof row | ActionRowBuilder<UserSelectMenuBuilder>)[] = [row];
+    if (!oral && c.playbackTest === true) {
+      components.push(new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(new UserSelectMenuBuilder()
+        .setCustomId(sessionId + ':playback').setPlaceholder('Autoriser la piste du bot de lecture')));
+    }
+    const instructions = oral ? 'Le responsable démarre sur la base des accords oraux déjà reçus. Chaque personne peut suspendre la capture ou retirer son accord.' : 'Chaque participant peut refuser, retirer son accord ou suspendre la capture. Le responsable lance la prise après accord unanime.';
+    const idle = '⏸️ En pause · aucune voix enregistrée';
+    const panel = await channel.send({ content: idle + '\n' + instructions, components });
+    let last = '';
+    let edits = Promise.resolve();
+    refresh = () => {
+      const label = stopPending ? '⏹️ Capture terminée' : session.recording ? '🔴 ENREGISTREMENT EN COURS' : idle;
+      if (label === last || stopped) return;
+      last = label;
+      client.user?.setPresence({ activities: [{ name: 'Régie vocale', state: label, type: ActivityType.Custom }] });
+      edits = edits.then(async () => {
+        await panel.edit({ content: label + (stopPending ? '' : '\n' + instructions), components: stopPending ? [] : components });
+      }).catch(failure);
+    };
+    refresh();
+    async function shutdown() {
+      if (!stopPending) {
+        stopPending = true;
+        session.pause('arrêt');
+        refresh();
+        await edits;
+      }
+      stop();
+    }
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
+    let starting = false;
+    const canStart = () => !stopPending && available() && session.members.has(c.operatorId) &&
+      (oral ? session.oralConsentAvailable : session.unanimous) && !session.recording;
+    const controls: VoiceControls = {
+      snapshot: () => ({
+        phase: stopPending ? (retryAvailable ? 'Échec du traitement' : 'Traitement local') :
+          session.recording ? 'Enregistrement' : available() ? 'En pause' : 'Connexion vocale',
+        ready: available(), canStart: !starting && canStart(), seconds: session.seconds,
+        participants: [...session.members].map(id => {
+          const track = session.received.get(id);
+          return { name: guild.voiceStates.cache.get(id)?.member?.displayName ?? 'Participant',
+            bytes: track?.bytes ?? 0, active: session.recording && !!track && performance.now() - track.last < 1500 };
+        }),
+      }),
+      async action(command) {
+        if (stopped) throw new Error('Session fermée');
+        if (command === 'retry' && retryAvailable) {
+          retryAvailable = false;
+          void finishProcessing().catch(failure);
+          return;
+        }
+        if (stopPending) throw new Error('Session déjà terminée');
+        roster();
+        if (command === 'start') {
+          if (starting || !canStart()) throw new Error('Le responsable doit être présent, DAVE prêt et les accords obtenus.');
+          starting = true;
+          const revision = session.revision;
+          try {
+            await channel.send('Démarrage demandé. Les voix vont être enregistrées.');
+            roster();
+            if (revision !== session.revision || !canStart()) throw new Error('Démarrage annulé. Vérifiez le salon et les accords.');
+          } finally { starting = false; }
+          for (const member of session.members) {
+            const name = guild.voiceStates.cache.get(member)?.member?.displayName;
+            if (name) session.event('locuteur', { id: member, nom: name });
+            subscribe(member);
+          }
+          session.start(oral ? c.operatorId : undefined);
+          session.event('dave', { privacyCodePresent: true });
+          refresh();
+          await announce('🔴 Enregistrement des voix démarré.');
+        } else if (command === 'pause') {
+          session.pause('pause manuelle');
+          refresh();
+          await announce(idle);
+        } else if (command === 'stop' || command === 'leave') {
+          stopPending = true;
+          session.pause('fin demandée');
+          refresh();
+          connection.destroy();
+          await edits;
+          if (!readdirSync(session.directory).some(name => /^\d{17,20}\.packets$/.test(name))) {
+            finalMessage = 'Session terminée sans piste audio';
+            await announce(finalMessage);
+            stop();
+          } else {
+            await announce('⏹️ Capture terminée. Transcription en cours sur le PC.');
+            void finishProcessing().catch(failure);
+          }
+        } else throw new Error('Commande inconnue');
+      },
+    };
     client.on(Events.InteractionCreate, async interaction => {
       if ((!interaction.isButton() && !interaction.isUserSelectMenu()) || interaction.channelId !== channel.id || interaction.guildId !== guild.id ||
           !interaction.customId.startsWith(sessionId + ':') || stopped) return;
@@ -159,59 +273,30 @@ export async function record(path: string) {
         }
         if (action === 'yes' || action === 'no') {
           session.consent(id, action === 'yes');
+          refresh();
           await interaction.reply(action === 'yes' ? 'Accord enregistré.' : 'Consentement retiré. Capture suspendue.');
         } else if (action === 'pause') {
           session.pause('pause manuelle');
+          refresh();
           await interaction.reply('Capture en pause.');
         } else if (id !== c.operatorId) {
           await interaction.reply({ content: 'Commande réservée au responsable.', ephemeral: true });
         } else if (action === 'stop') {
-          stopPending = true;
-          session.pause('fin demandée');
-          connection.destroy();
-          if (!readdirSync(session.directory).some(name => /^\d{17,20}\.packets$/.test(name))) {
-            await interaction.reply('Session terminée sans piste audio.');
-            stop();
-            return;
-          }
-          await interaction.reply('Capture terminée. Export des pistes et transcription en cours sur le PC.')
-            .catch(() => console.error('Annonce de fin non livrée'));
-          await finishProcessing();
+          await interaction.deferReply({ ephemeral: true });
+          try { await controls.action('stop'); await interaction.editReply('Capture terminée.').catch(() => {}); }
+          catch (error) { await interaction.editReply(error instanceof Error ? error.message : 'Session fermée').catch(() => {}); }
         } else if (action === 'start') {
-          const agreementsReady = () => oral ? session.oralConsentAvailable : session.unanimous;
-          if (stopPending || !available() || !agreementsReady() || session.recording) {
-            await interaction.reply('Démarrage impossible ou capture déjà active. Vérifiez DAVE, la présence du bot et les accords.');
-            return;
-          }
-          const revision = session.revision;
-          await interaction.reply('Démarrage de l’enregistrement local de chaque voix.');
-          roster();
-          if (revision !== session.revision || !available() || !agreementsReady() || stopPending) {
-            await announce('Démarrage annulé. Capture suspendue.');
-            return;
-          }
-          for (const member of session.members) {
-            const name = guild.voiceStates.cache.get(member)?.member?.displayName;
-            if (name) session.event('locuteur', { id: member, nom: name });
-            subscribe(member);
-          }
-          session.start(oral ? id : undefined);
-          session.event('dave', { privacyCodePresent: true });
+          await interaction.deferReply({ ephemeral: true });
+          try { await controls.action('start'); await interaction.editReply('Capture démarrée.'); }
+          catch (error) { await interaction.editReply(error instanceof Error ? error.message : 'Démarrage impossible'); }
         }
       } catch { failure(); }
     });
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
-    roster();
-    const components: (typeof row | ActionRowBuilder<UserSelectMenuBuilder>)[] = [row];
-    if (!oral && c.playbackTest === true) {
-      components.push(new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(new UserSelectMenuBuilder()
-        .setCustomId(sessionId + ':playback').setPlaceholder('Autoriser la piste du bot de lecture')));
-    }
-    const instructions = oral ? 'Le responsable démarre sur la base des accords oraux déjà reçus. Chaque personne peut suspendre la capture ou retirer son accord.' : 'Chaque participant peut refuser, retirer son accord ou suspendre la capture. Le responsable lance la prise après accord unanime.';
-    await channel.send({ content: 'Capture en pause. Ce test enregistre une piste locale par personne. ' + instructions, components });
-    console.log('Session de test', session.directory);
+    if (stopped) throw new Error('Connexion interrompue pendant la préparation');
+    console.log('Session vocale', session.directory);
+    return controls;
   } catch (error) {
+    abortSetup?.();
     client.destroy();
     throw error;
   }

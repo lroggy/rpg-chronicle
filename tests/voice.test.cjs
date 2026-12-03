@@ -194,20 +194,20 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     import * as voice from '@discordjs/voice';
     const id = '10000000000000001', bot = '10000000000000002';
     const messages = [];
-    const guild = {id, voiceStates:{cache:new discord.Collection([[id,{id,channelId:id}]])}};
+    const guild = {id, available:true, members:{me:{voice:{channelId:null}}}, voiceStates:{cache:new discord.Collection([[id,{id,channelId:id}]])}};
     const channel = {id,guildId:id,guild,type:discord.ChannelType.GuildVoice,
-      send: async m => {messages.push(m)}};
+      send: async m => {messages.push(m);return {edit:async update=>messages.push(update)}}};
     let client;
     class Client extends EventEmitter {
       constructor(){super();client=this}
-      user={id:bot};
+      user={id:bot,setPresence(){}}; isReady(){return true}
       channels={fetch:async()=>channel};
       login(){this.emit(discord.Events.ClientReady);return Promise.resolve()}
       destroy(){this.closed=true}
     }
-    const conn = Object.assign(new EventEmitter(), {state:{status:'ready'},receiver:{subscriptions:new Map()},
+    const conn = Object.assign(new EventEmitter(), {state:{status:'ready'},voicePrivacyCode:'fixture',receiver:{subscriptions:new Map(),subscribe:()=>new EventEmitter()},
       destroy(){this.state.status='destroyed'}});
-    mock.module('discord.js',{namedExports:{Client,ActionRowBuilder:discord.ActionRowBuilder,ButtonBuilder:discord.ButtonBuilder,ButtonStyle:discord.ButtonStyle,ChannelType:discord.ChannelType,Events:discord.Events,GatewayIntentBits:discord.GatewayIntentBits,UserSelectMenuBuilder:discord.UserSelectMenuBuilder}});
+    mock.module('discord.js',{namedExports:{Client,ActivityType:discord.ActivityType,ActionRowBuilder:discord.ActionRowBuilder,ButtonBuilder:discord.ButtonBuilder,ButtonStyle:discord.ButtonStyle,ChannelType:discord.ChannelType,Events:discord.Events,GatewayIntentBits:discord.GatewayIntentBits,UserSelectMenuBuilder:discord.UserSelectMenuBuilder}});
     mock.module('@discordjs/voice',{namedExports:{VoiceConnectionStatus:voice.VoiceConnectionStatus,joinVoiceChannel:()=>conn}});
     let jobs=0, rejectJob;
     mock.module('./dist/voice/process.js',{namedExports:{processInBackground:async()=>{
@@ -217,19 +217,26 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     const {record}=await import('./dist/voice/bot.js');
     process.chdir(process.argv[1]);
     process.env.RPG_DISCORD_TOKEN_TEST='fiction';
-    fs.writeFileSync('config.json',JSON.stringify({campaign:'essai',applicationId:bot,guildId:id,channelId:id,operatorId:id,tokenEnv:'RPG_DISCORD_TOKEN_TEST'}));
-    await record('config.json');
+    fs.writeFileSync('config.json',JSON.stringify({campaign:'essai',applicationId:bot,guildId:id,channelId:id,operatorId:id,consentMode:'oral',tokenEnv:'RPG_DISCORD_TOKEN_TEST'}));
+    const controls=await record('config.json');
+    guild.members.me.voice.channelId=id;
     const session=fs.readdirSync('data/essai')[0];
     fs.writeFileSync(path.join('data/essai',session,id+'.packets'),'fixture');
     const handler=client.listeners(discord.Events.InteractionCreate)[0];
     const click=(action,user=id)=>handler({isButton:()=>true,isUserSelectMenu:()=>false,channelId:id,guildId:id,
-      customId:session+':'+action,user:{id:user},reply:async()=>{}});
+      customId:session+':'+action,user:{id:user},reply:async()=>{},deferReply:async()=>{},editReply:async()=>{}});
+    await controls.action('start');
+    assert.equal(controls.snapshot().phase,'Enregistrement');
+    assert.ok(messages.some(m=>m.content?.includes('ENREGISTREMENT EN COURS')));
+    await click('pause');
+    assert.equal(controls.snapshot().phase,'En pause');
     const first=click('stop');
     await new Promise(resolve=>setImmediate(resolve));
     await click('stop');
     assert.equal(jobs,1);
     rejectJob(Error('modèle indisponible'));
     await first;
+    await new Promise(resolve=>setImmediate(resolve));
     assert.ok(messages.some(m=>m.components?.[0]?.components?.[0]?.data?.custom_id===session+':retry'));
     guild.voiceStates.cache.clear();
     await click('retry',bot);
@@ -252,4 +259,33 @@ test('un fait doit être qualifié et citer uniquement des segments de son lot',
       assert.throws(() => evidenceRows([invalid],ids));
     }
   `]);
+});
+
+test('régie locale : accueil hors vocal, origine des commandes et périmètre de campagne', () => {
+  run(['--input-type=module', '-e', `
+    import { dashboard } from './dist/voice/dashboard.js';
+    import assert from 'node:assert/strict';
+    const { origin, server } = await dashboard('examples/voice.json', false);
+    try {
+      assert.match(await (await fetch(origin)).text(), /Régie vocale/);
+      const state = await (await fetch(origin + '/state')).json();
+      assert.equal(state.message, 'Hors du vocal');
+      assert.equal(state.session, undefined);
+      const post = headers => fetch(origin + '/action?command=join&channel=non-autorise', { method:'POST', headers });
+      assert.equal((await post({origin:'http://example.test'})).status, 404);
+      assert.match((await (await post({origin})).json()).error, /Salon indisponible/);
+      assert.equal((await (await fetch(origin + '/state')).json()).busy, false);
+    } finally { server.close(); server.closeAllConnections(); }
+  `]);
+});
+
+test('la télémétrie compte uniquement les octets audio effectivement écrits', () => {
+  capture(directory(), `
+    session.roster([a]); session.consent(a,true); session.start();
+    session.packet(a,Buffer.from([1,2,3]));
+    session.pause('test'); session.packet(a,Buffer.from([1]));
+    assert.equal(session.received.get(a).bytes,3);
+    session.start(); session.packet(a,Buffer.from([1,2]));
+    session.pause('fin'); assert.equal(session.received.get(a).bytes,5);
+  `);
 });

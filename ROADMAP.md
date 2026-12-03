@@ -17,3 +17,5 @@ Essai Windows du 1er décembre 2026 : prise solo sous DAVE exportée et reconnue
 Le bouton Terminer enchaîne la fermeture des pistes, leur export et la transcription locale. Le parcours de traitement a été vérifié sur une copie de prise à deux sources avec un échec provoqué puis une relance. La recette complète avec le nouveau bouton reste à vérifier en salon.
 
 Génération locale : premier brouillon relançable à partir du transcript avec profil par campagne et classification des répliques. La fidélité sur une partie longue reste à évaluer.
+
+Régie vocale disponible. Recette en salon à confirmer sur deux clients Discord : rejoindre en pause, observer la prise et les compteurs, retirer un accord, reprendre, terminer et rejoindre une nouvelle session.

@@ -11,3 +11,5 @@
 - Transcription française locale hors session avec Faster-Whisper sur CUDA, lexique par campagne et export JSON chronologique.
 - Fin de session Discord avec export et transcription automatiques, dialogue local lisible et relance sur échec.
 - Lexique de campagne avec variantes orthographiques et première chronique locale sourcée, proposée au MJ pour relecture.
+
+- Ajout de la régie vocale locale, des compteurs audio par participant et du panneau d’état actualisé dans Discord.

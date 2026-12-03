@@ -41,3 +41,17 @@ Activer playbackTest (booléen true) dans la configuration locale du test. Le re
 Avec consentMode réglé sur oral dans la configuration locale, le responsable présent démarre la prise sur la base des accords déjà reçus. Le journal local conserve la liste des présents et le responsable à chaque démarrage. Aucun clic individuel ni autorisation distincte du bot de lecture ne sont nécessaires. Un changement de participants suspend la capture jusqu’à la reprise manuelle. Un refus bloque la prise tant que la personne est présente, y compris si elle revient dans la même session. Elle peut annuler son refus avec le bouton prévu. La valeur discord ou un champ absent conserve le fonctionnement par accords individuels.
 
 Après Terminer, le traitement automatique et sa relance sont décrits dans le [guide de transcription](TRANSCRIPTION.md).
+
+## Piloter une session depuis le PC
+
+Sous Windows, le raccourci de campagne ouvre la régie dans le navigateur par défaut. Pour lancer la même interface depuis le dépôt compilé :
+
+```powershell
+corepack yarn voice panel local/campaigns/<campagne>/voice.json
+```
+
+Choisir le salon puis **Rejoindre**. Le bot arrive en pause. Le menu présente les salons vocaux autorisés sur le serveur et accessibles au bot. Le champ existant `channelId` désigne le premier salon autorisé. Pour en proposer d’autres, ajouter leurs identifiants dans le tableau facultatif `channelIds` de la configuration locale.
+
+Quand le responsable est présent en vocal et que les accords sont réunis, cliquer sur **Enregistrer**. La durée exclut les pauses. Pour chaque personne présente, la régie montre les données audio reçues depuis le début de la prise, en Kio, et signale une activité récente. Un changement de participants suspend la capture. **Terminer et quitter** ferme les pistes, libère le salon et lance la transcription si de l’audio a été reçu. Garder la fenêtre de lancement ouverte pendant le traitement. Fermer uniquement l’onglet laisse la régie fonctionner. Le lien affiché dans la fenêtre de lancement permet de le rouvrir.
+
+Dans Discord, ouvrir le chat associé au salon vocal. Le panneau du bot affiche **En pause**, **Enregistrement en cours** ou **Capture terminée**. Le bot annonce également les transitions dans le chat et actualise son activité. Chaque participant conserve ses commandes de pause et de retrait.

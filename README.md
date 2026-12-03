@@ -21,3 +21,5 @@ node dist/index.js
 Les futures configurations réelles iront dans local/, les secrets dans .env ou un magasin local, les données dans data/. Le dépôt est public. Utiliser uniquement des exemples fictifs.
 
 La [transcription française locale](docs/TRANSCRIPTION.md) convertit les WAV en segments horodatés et attribués aux locuteurs.
+
+La [régie vocale locale](docs/VOICE_TEST.md#piloter-une-session-depuis-le-pc) permet de choisir un salon, piloter la capture et suivre les pistes depuis le navigateur.

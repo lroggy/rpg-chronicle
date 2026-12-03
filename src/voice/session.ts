@@ -7,6 +7,12 @@ export class Session {
   private refusals = new Set<string>();
   recording = false;
   revision = 0;
+  readonly received = new Map<string, { bytes: number; last: number }>();
+  private accumulated = 0;
+  private started = 0;
+  get seconds() {
+    return Math.floor((this.accumulated + (this.recording ? performance.now() - this.started : 0)) / 1000);
+  }
   private tracks = new Map<string, number>();
   private origin = performance.now();
 
@@ -22,6 +28,7 @@ export class Session {
   }
 
   pause(reason: string) {
+    if (this.recording) this.accumulated += performance.now() - this.started;
     this.recording = false;
     this.revision++;
     this.releaseStreams?.();
@@ -78,6 +85,7 @@ export class Session {
     }
     if (!this.unanimous) throw new Error('Accords incomplets');
     this.event('enregistrement');
+    this.started = performance.now();
     this.recording = true;
   }
 
@@ -95,5 +103,7 @@ export class Session {
     opus.copy(record, 6);
     let offset = 0;
     while (offset < record.length) offset += writeSync(fd, record, offset, record.length - offset);
+    const previous = this.received.get(id);
+    this.received.set(id, { bytes: (previous?.bytes ?? 0) + opus.length, last: performance.now() });
   }
 }

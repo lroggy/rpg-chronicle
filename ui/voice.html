@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPG Chronicle · Régie vocale</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#202e29;font:16px/1.5 system-ui,sans-serif}
+main{width:min(650px,100%);margin:5vh auto;padding:24px}header{border-bottom:2px solid #2f473a;padding-bottom:14px}
+h1{font:500 clamp(32px,7vw,46px) Georgia,serif;margin:0}h2{font:500 24px Georgia,serif;margin:0 0 12px}
+section{margin:24px 0}.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+select,button{font:inherit;padding:9px 14px;border:1px solid #798479;border-radius:6px;background:#fff;color:inherit}
+button{cursor:pointer}button:disabled,select:disabled{opacity:.5;cursor:default}
+.primary{background:#264b3e;color:white}article{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px}
+#phase{font-weight:700}#phase.live{color:#a12729}#clock{margin-left:auto;font:600 26px monospace}
+ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;border-top:1px solid #d6dacd;padding:8px 0;gap:12px}
+#error{color:#a12729}small{color:#506158}label{display:block;margin-bottom:6px}
+</style><main><header><small>RPG Chronicle · <span id="campaign"></span></small><h1>Régie vocale</h1></header>
+<section><label for="channel">Salon vocal</label><div class="bar"><select id="channel"></select><button id="join">Rejoindre</button><button id="reload" title="Actualiser les salons">Actualiser</button></div></section>
+<article><div class="bar"><span id="phase" role="status">Connexion à la régie…</span><time id="clock" title="Durée enregistrée">00:00</time></div>
+<hr><div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
+<small id="hint"></small></article>
+<section><h2>Participants</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small></section>
+<p id="error" role="alert"></p></main>
+<script>
+const el=id=>document.getElementById(id);
+let pending=false, state={}, serial=0;
+async function api(url,method='GET'){const res=await fetch(url,{method});const data=await res.json();if(!res.ok)throw Error(data.error||'Requête impossible');return data}
+function render(){
+ const s=state.session,live=s?.phase==='Enregistrement',closed=!s||['Traitement local','Échec du traitement'].includes(s.phase),locked=pending||state.busy;
+ el('campaign').textContent=state.campaign||'';
+ el('phase').textContent=live?'● Enregistrement en cours':s?.phase||state.message||'Connexion à la régie…';el('phase').className=live?'live':'';
+ const t=s?.seconds||0;el('clock').textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':');
+ el('join').disabled=locked||!!s||!el('channel').value;if(state.channel)el('channel').value=state.channel;el('channel').disabled=locked||!!s;el('reload').disabled=locked||!!s;
+ el('start').disabled=locked||!s?.canStart;el('pause').disabled=locked||!live;el('stop').disabled=locked||closed;
+ el('stop').textContent=s&&!t&&!live?'Quitter le salon':'Terminer et quitter';
+ el('retry').hidden=s?.phase!=='Échec du traitement';el('retry').disabled=locked;
+ el('hint').textContent=s?.phase==='En pause'&&!s.canStart?'Pour démarrer, le responsable doit être en vocal et les accords obtenus.':'';
+ el('people').replaceChildren();el('empty').hidden=!!s?.participants.length;
+ for(const p of s?.participants||[]){const li=document.createElement('li'),activity=document.createElement('small');li.append(document.createTextNode(p.name));activity.textContent=(p.active?'Audio reçu · ':'')+new Intl.NumberFormat('fr',{maximumFractionDigits:1}).format(p.bytes/1024)+' Kio';li.append(activity);el('people').append(li)}
+}
+async function refresh(){const id=++serial;try{const next=await api('/state');if(id===serial){state=next;render()}}catch{if(id===serial){state={message:'Régie déconnectée · état de capture inconnu'};render()}}}
+async function channels(){try{const list=await api('/channels');el('channel').replaceChildren(...list.map(c=>new Option(c.name,c.id)));el('error').textContent=list.length?'':'Aucun salon vocal autorisé accessible.'}catch(e){el('error').textContent=e.message}render()}
+for(const cmd of ['join','start','pause','stop','retry'])el(cmd).onclick=async()=>{if(pending)return;pending=true;render();el('error').textContent='';try{await api('/action?command='+cmd+'&channel='+encodeURIComponent(el('channel').value),'POST')}catch(e){el('error').textContent=e.message}finally{pending=false;await refresh()}};
+el('reload').onclick=channels;render();refresh();channels();setInterval(refresh,1000);
+</script></html>
