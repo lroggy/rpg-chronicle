@@ -96,9 +96,16 @@ export async function record(path: string, selected?: string, onClose?: (message
         interrupt('Le bot a quitté le salon autorisé');
         return;
       }
+      const wasRecording = session.recording;
       roster();
+      if (after.channelId === channel.id && session.recording) follow(after.id);
+      if (before.channelId === channel.id) connection.receiver.subscriptions.get(after.id)?.destroy();
       refresh();
-      void announce('Composition du salon modifiée. Capture en pause.');
+      if (wasRecording && !session.recording) void announce('Capture suspendue. Un refus est toujours actif.');
+      else if (session.recording && after.channelId === channel.id) {
+        void channel.send(oral ? '🔴 Enregistrement en cours. Le bouton Refuser suspend la capture.' :
+          '🔴 Enregistrement en cours. Pour inclure ta voix, clique sur Je consens.').catch(() => console.error('Rappel d’arrivée non livré'));
+      }
     });
     client.on(Events.ShardDisconnect, () => interrupt('Connexion Discord interrompue'));
     client.on(Events.GuildUnavailable, g => { if (g.id === guild.id) interrupt('Serveur indisponible'); });
@@ -115,7 +122,13 @@ export async function record(path: string, selected?: string, onClose?: (message
     });
     connection.on('error', failure);
     function subscribe(id: string) {
-      if (connection.receiver.subscriptions.has(id)) return;
+      const existing = connection.receiver.subscriptions.get(id);
+      if (existing) {
+        if (existing.destroyed) existing.once('close', () => {
+          if (session.recording && session.members.has(id) && session.consents.has(id)) subscribe(id);
+        });
+        return;
+      }
       const stream = connection.receiver.subscribe(id);
       stream.on('error', failure);
       stream.on('data', (packet: Buffer) => {
@@ -125,6 +138,11 @@ export async function record(path: string, selected?: string, onClose?: (message
           session.packet(id, packet);
         } catch { failure(); }
       });
+    }
+    function follow(id: string) {
+      const name = guild.voiceStates.cache.get(id)?.member?.displayName;
+      if (name) session.event('locuteur', { id, nom: name });
+      subscribe(id);
     }
     const actions = [
       ['yes', oral ? 'Annuler mon refus' : 'Je consens', ButtonStyle.Success], ['no', 'Retirer / refuser', ButtonStyle.Danger],
@@ -156,7 +174,7 @@ export async function record(path: string, selected?: string, onClose?: (message
       components.push(new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(new UserSelectMenuBuilder()
         .setCustomId(sessionId + ':playback').setPlaceholder('Autoriser la piste du bot de lecture')));
     }
-    const instructions = oral ? 'Le responsable démarre sur la base des accords oraux déjà reçus. Chaque personne peut suspendre la capture ou retirer son accord.' : 'Chaque participant peut refuser, retirer son accord ou suspendre la capture. Le responsable lance la prise après accord unanime.';
+    const instructions = oral ? 'Le responsable démarre sur la base des accords oraux déjà reçus. Les arrivées et les départs laissent la prise en cours. Le bouton Refuser suspend la capture.' : 'Chaque participant peut refuser ou retirer son accord. Le responsable lance la prise après accord unanime.';
     const idle = '⏸️ En pause · aucune voix enregistrée';
     const panel = await channel.send({ content: idle + '\n' + instructions, components });
     let last = '';
@@ -214,11 +232,7 @@ export async function record(path: string, selected?: string, onClose?: (message
             roster();
             if (revision !== session.revision || !canStart()) throw new Error('Démarrage annulé. Vérifiez le salon et les accords.');
           } finally { starting = false; }
-          for (const member of session.members) {
-            const name = guild.voiceStates.cache.get(member)?.member?.displayName;
-            if (name) session.event('locuteur', { id: member, nom: name });
-            subscribe(member);
-          }
+          for (const member of session.members) follow(member);
           session.start(oral ? c.operatorId : undefined);
           session.event('dave', { privacyCodePresent: true });
           refresh();
@@ -273,9 +287,10 @@ export async function record(path: string, selected?: string, onClose?: (message
         }
         if (action === 'yes' || action === 'no') {
           session.consent(id, action === 'yes');
+          if (action === 'yes' && session.recording) follow(id);
           refresh();
           await interaction.reply(action === 'yes' ? 'Accord enregistré.' : 'Consentement retiré. Capture suspendue.');
-        } else if (action === 'pause') {
+        } else if (action === 'pause' && id === c.operatorId) {
           session.pause('pause manuelle');
           refresh();
           await interaction.reply('Capture en pause.');

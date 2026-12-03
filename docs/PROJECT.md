@@ -10,7 +10,7 @@ Forbidden Lands est la première campagne, généralement le lundi soir. Le bot 
 
 ## Capture et transcription
 
-Annoncer l'état de la capture. Obtenir l'accord explicite avant d'enregistrer et suspendre si un nouvel arrivant n'a pas consenti ou si un accord est retiré. Identifier les locuteurs par ID Discord. Enregistrer progressivement des pistes séparées sur une timeline commune, avec pause, reprise, arrivées, départs, reconnexions et récupération après crash. Conserver les entrées nécessaires pour relancer le traitement.
+Annoncer l'état de la capture. Une arrivée ou un départ ordinaire conserve la prise et les autres pistes. Un refus explicite suspend immédiatement la prise pour tous. Identifier les locuteurs par ID Discord. Enregistrer progressivement des pistes séparées sur une timeline commune, avec pause, reprise, arrivées, départs, reconnexions et récupération après crash. Conserver les entrées nécessaires pour relancer le traitement.
 
 Transcrire en français avec modèle et lexique configurables, accélération GPU lorsque disponible et filtrage VAD conservant les temps d'origine. Produire un JSON horodaté, ordonné et attribué aux locuteurs, y compris les chevauchements.
 
@@ -40,10 +40,10 @@ Le MJ peut associer chaque joueur à son compte Discord, à un ou plusieurs pers
 |---|---|---|
 | Avant la prise | Choisir le salon, rejoindre, donner un titre à la session et vérifier la connexion vocale, les accords et l’espace disque. | Voir le nom du bot, le statut **En pause** et la manière de refuser ou suspendre la prise. |
 | Pendant la prise | Voir la durée réellement enregistrée, les personnes présentes, le dernier signal et le volume écrit par piste. Une piste à zéro reste visible. Ajouter un repère de scène en un clic. | Lire **Enregistrement en cours** dans le panneau du salon. L’activité du bot relaie cet état. La signalisation emploie du texte en plus de la couleur. |
-| Pause ou incident | Lire la cause, voir depuis quand la prise est suspendue et ce qui permet de reprendre. Les repères temporels conservent la durée de l’interruption. | Voir immédiatement la suspension quand la connexion le permet. Tout participant peut demander une pause ou retirer son accord. |
+| Pause ou incident | Lire la cause, voir depuis quand la prise est suspendue et ce qui permet de reprendre. Les repères temporels conservent la durée de l’interruption. | Voir immédiatement la suspension quand la connexion le permet. Tout participant peut signaler son désaccord. Le responsable peut aussi piloter la pause. |
 | Fin de partie | Clôturer les pistes et quitter le vocal. Retrouver la session et son traitement depuis l’accueil. | Voir **Capture terminée**. Le salon est libéré dès la clôture de la capture. |
 
-En mode oral, le responsable atteste les accords déjà recueillis au démarrage. En mode Discord, chacun donne son accord dans le salon. Une modification de la composition suspend la prise. Après un retrait, le refus reste effectif jusqu’à ce que la personne le lève. Après une coupure, la reprise exige une connexion vocale protégée opérationnelle, des accords valides et une action du responsable. La capture écrit progressivement sur disque. Un arrêt brutal laisse une session récupérable avec sa dernière limite connue.
+En mode oral, le responsable atteste les accords déjà recueillis au démarrage. En mode Discord, chacun donne son accord dans le salon. En mode oral, l’accord préalable du groupe couvre aussi ses arrivées tardives. Le bot ouvre leur piste dès leur arrivée et rappelle le moyen de refuser. En mode Discord, les pistes déjà autorisées continuent pendant que le nouvel arrivant donne son accord pour sa propre voix. Un refus exprimé par le bouton suffit, sans justification écrite. Le retour d’une personne dont le refus est encore actif suspend de nouveau la prise. Après un retrait, le refus reste effectif jusqu’à ce que la personne le lève. Après une coupure, la reprise exige une connexion vocale protégée opérationnelle, des accords valides et une action du responsable. La capture écrit progressivement sur disque. Un arrêt brutal laisse une session récupérable avec sa dernière limite connue.
 
 ### Passer de quatre heures de jeu à une relecture courte
 

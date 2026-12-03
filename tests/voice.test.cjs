@@ -167,8 +167,9 @@ test('accord oral préalable, arrivée et retrait individuel', () => {
     assert.throws(() => session.start(b));
     session.start(a);
     session.roster([a,b]);
-    assert.equal(session.recording,false);
-    session.start(a);
+    assert.equal(session.recording,true);
+    session.packet(b,tone(880));
+    assert.ok(session.received.get(b).bytes > 0);
     assert.equal(session.consents.has(b),true);
     session.consent(b,false);
     assert.throws(() => session.start(a));
@@ -205,7 +206,10 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
       login(){this.emit(discord.Events.ClientReady);return Promise.resolve()}
       destroy(){this.closed=true}
     }
-    const conn = Object.assign(new EventEmitter(), {state:{status:'ready'},voicePrivacyCode:'fixture',receiver:{subscriptions:new Map(),subscribe:()=>new EventEmitter()},
+    const conn = Object.assign(new EventEmitter(), {state:{status:'ready'},voicePrivacyCode:'fixture',receiver:{subscriptions:new Map(),subscribe(user){
+      const stream=Object.assign(new EventEmitter(),{destroy:()=>this.subscriptions.delete(user)});
+      this.subscriptions.set(user,stream);return stream;
+    }},
       destroy(){this.state.status='destroyed'}});
     mock.module('discord.js',{namedExports:{Client,ActivityType:discord.ActivityType,ActionRowBuilder:discord.ActionRowBuilder,ButtonBuilder:discord.ButtonBuilder,ButtonStyle:discord.ButtonStyle,ChannelType:discord.ChannelType,Events:discord.Events,GatewayIntentBits:discord.GatewayIntentBits,UserSelectMenuBuilder:discord.UserSelectMenuBuilder}});
     mock.module('@discordjs/voice',{namedExports:{VoiceConnectionStatus:voice.VoiceConnectionStatus,joinVoiceChannel:()=>conn}});
@@ -228,6 +232,16 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     await controls.action('start');
     assert.equal(controls.snapshot().phase,'Enregistrement');
     assert.ok(messages.some(m=>m.content?.includes('ENREGISTREMENT EN COURS')));
+    const newcomer='10000000000000003';
+    const outside={id:newcomer,guild,channelId:null}, inside={...outside,channelId:id};
+    guild.voiceStates.cache.set(newcomer,inside);
+    client.emit(discord.Events.VoiceStateUpdate,outside,inside);
+    conn.receiver.subscriptions.get(newcomer).emit('data',Buffer.from([1,2]));
+    assert.equal(controls.snapshot().participants[1].bytes,2);
+    guild.voiceStates.cache.delete(newcomer);
+    client.emit(discord.Events.VoiceStateUpdate,inside,outside);
+    assert.equal(controls.snapshot().phase,'Enregistrement');
+    assert.equal(conn.receiver.subscriptions.has(newcomer),false);
     await click('pause');
     assert.equal(controls.snapshot().phase,'En pause');
     const first=click('stop');
@@ -287,5 +301,19 @@ test('la télémétrie compte uniquement les octets audio effectivement écrits'
     assert.equal(session.received.get(a).bytes,3);
     session.start(); session.packet(a,Buffer.from([1,2]));
     session.pause('fin'); assert.equal(session.received.get(a).bytes,5);
+  `);
+});
+
+test('arrivée en mode Discord et retour avec un refus explicite', () => {
+  capture(directory(), `
+    session.roster([a]); session.consent(a,true); session.start();
+    session.roster([a,b]);
+    session.packet(b,tone(880)); assert.equal(session.received.has(b),false);
+    session.packet(a,tone(440)); assert.ok(session.received.get(a).bytes);
+    session.consent(b,true); session.packet(b,tone(880)); assert.ok(session.received.get(b).bytes);
+    session.consent(b,false); assert.equal(session.recording,false);
+    session.roster([a]); session.start();
+    session.roster([a,b]); assert.equal(session.recording,false);
+    session.pause('fin'); encoder.delete();
   `);
 });

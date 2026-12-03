@@ -13,3 +13,5 @@
 - Lexique de campagne avec variantes orthographiques et première chronique locale sourcée, proposée au MJ pour relecture.
 
 - Ajout de la régie vocale locale, des compteurs audio par participant et du panneau d’état actualisé dans Discord.
+
+- Capture continue pendant les arrivées et départs ordinaires, avec ajout des nouvelles pistes selon le mode de consentement. Transcription des longues pistes en fenêtres bornées de cinq minutes.

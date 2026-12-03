@@ -39,3 +39,21 @@ class TranscriptionTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 transcribe_session(folder, model, {}, [])
             self.assertEqual((folder / "transcript.json").read_bytes(), previous)
+
+    def test_long_wave_preserves_samples_and_time_across_window_boundaries(self):
+        import wave
+        from transcribe import audio_windows
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "long.wav"
+            sample = bytes([100, 0])
+            data = sample * 38400 + bytes(19200) + sample * 96000
+            with wave.open(str(path), "wb") as target:
+                target.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
+                target.writeframes(data)
+            reconstructed = bytearray()
+            for chunk, offset in audio_windows(path, seconds=1):
+                self.assertEqual(offset, round(len(reconstructed) / 96))
+                with wave.open(chunk, "rb") as source:
+                    reconstructed.extend(source.readframes(source.getnframes()))
+            self.assertEqual(reconstructed, data)

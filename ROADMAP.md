@@ -19,3 +19,5 @@ Le bouton Terminer enchaîne la fermeture des pistes, leur export et la transcri
 Génération locale : premier brouillon relançable à partir du transcript avec profil par campagne et classification des répliques. La fidélité sur une partie longue reste à évaluer.
 
 Régie vocale disponible. Recette en salon à confirmer sur deux clients Discord : rejoindre en pause, observer la prise et les compteurs, retirer un accord, reprendre, terminer et rejoindre une nouvelle session.
+
+Essai accéléré du 3 décembre 2026 pour les sessions longues. Sur une horloge simulée de deux heures, 360 000 paquets Opus de 20 ms ont donné 691 200 000 octets PCM sur la piste principale. Une seconde voix rejoint à une heure puis repart. Faster-Whisper sur CUDA retrouve les marqueurs du début, du milieu et de la fin avec les deux identités attendues. La majorité de cette fixture est silencieuse. La tenue de la liaison Discord pendant une partie entière reste à mesurer en salon.

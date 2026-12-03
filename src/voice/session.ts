@@ -4,6 +4,7 @@ import { join } from 'node:path';
 export class Session {
   readonly members = new Set<string>();
   readonly consents = new Set<string>();
+  private oralWitness?: string;
   private refusals = new Set<string>();
   recording = false;
   revision = 0;
@@ -40,7 +41,15 @@ export class Session {
   roster(ids: Iterable<string>) {
     const next = new Set(ids);
     if (this.members.size === next.size && [...next].every(id => this.members.has(id))) return;
-    this.pause('composition du salon');
+    const arrivals = [...next].filter(id => !this.members.has(id));
+    for (const [id, fd] of this.tracks) {
+      if (!next.has(id)) { closeSync(fd); this.tracks.delete(id); }
+    }
+    if (this.recording && arrivals.some(id => this.refusals.has(id))) this.pause('retour après refus');
+    if (this.recording && this.oralWitness && arrivals.length) {
+      for (const id of arrivals) this.consents.add(id);
+      this.event('accord-oral-préalable', { responsable: this.oralWitness, participants: arrivals });
+    }
     for (const id of this.consents) if (!next.has(id)) this.consents.delete(id);
     this.members.clear();
     for (const id of next) this.members.add(id);
@@ -78,6 +87,7 @@ export class Session {
   }
 
   start(oralWitness?: string) {
+    if (this.recording) throw new Error('Capture déjà active');
     if (oralWitness !== undefined) {
       if (!this.members.has(oralWitness) || !this.oralConsentAvailable) throw new Error('Accord oral indisponible');
       this.event('accord-oral-préalable', { responsable: oralWitness, participants: [...this.members] });
@@ -85,6 +95,7 @@ export class Session {
     }
     if (!this.unanimous) throw new Error('Accords incomplets');
     this.event('enregistrement');
+    this.oralWitness = oralWitness;
     this.started = performance.now();
     this.recording = true;
   }

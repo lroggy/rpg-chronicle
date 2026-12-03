@@ -1,12 +1,14 @@
 """Transcription locale des WAV exportés par RPG Chronicle."""
 
 import argparse
+import io
 import json
 import os
 import re
 import sys
 import sysconfig
 import tempfile
+import wave
 from pathlib import Path
 from uuid import UUID
 
@@ -34,6 +36,38 @@ def name_corrector(lexicon, aliases):
     return lambda text: pattern.sub(lambda m: names.get(m[0].casefold(), m[0]), text) if pattern else text
 
 
+def audio_windows(track, seconds=300):
+    """Bound decoder/VAD memory on long 48 kHz mono PCM exports."""
+    if track.stat().st_size <= seconds * 96000 + 44:
+        yield str(track), 0
+        return
+    with wave.open(str(track), "rb") as wav:
+        rate = wav.getframerate()
+        if (rate, wav.getnchannels(), wav.getsampwidth()) != (48000, 1, 2):
+            raise ValueError("Format de piste exportée inattendu")
+        while wav.tell() < wav.getnframes():
+            start = wav.tell()
+            pcm = wav.readframes(rate * seconds)
+            if not pcm:
+                raise ValueError("Piste WAV tronquée")
+            if not pcm.strip(b"\0"):
+                continue
+            if wav.tell() < wav.getnframes():
+                # Prefer a silent 100 ms interval near the cut; never discard frames.
+                width = rate // 10 * 2
+                for cut in range(len(pcm) - width, max(0, len(pcm) - 10 * rate * 2), -width):
+                    if not pcm[cut:cut + width].strip(b"\0"):
+                        wav.setpos(start + cut // 2)
+                        pcm = pcm[:cut]
+                        break
+            audio = io.BytesIO()
+            with wave.open(audio, "wb") as out:
+                out.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+                out.writeframes(pcm)
+            audio.seek(0)
+            yield audio, round(start * 1000 / rate)
+
+
 def transcribe_session(directory, model, metadata, lexicon, aliases=None):
     correct = name_corrector(lexicon, {} if aliases is None else aliases)
     tracks = sorted(p for p in directory.glob("*.wav") if re.fullmatch(r"[0-9]{17,20}", p.stem))
@@ -42,20 +76,21 @@ def transcribe_session(directory, model, metadata, lexicon, aliases=None):
         raise ValueError("Exporter toutes les pistes de la session en WAV avant la transcription")
     segments = []
     for track in tracks:
-        speech, _ = model.transcribe(
-            str(contained(directory, track.name)), language="fr", task="transcribe",
-            vad_filter=True, hotwords=", ".join(lexicon) or None,
-            condition_on_previous_text=False, word_timestamps=True,
-        )
-        for item in speech:
-            text = item.text.strip()
-            if text:
-                corrected = correct(text)
-                segment = dict(speakerId=track.stem, startMs=round(item.start * 1000),
-                               endMs=round(item.end * 1000), text=corrected)
-                if corrected != text:
-                    segment["rawText"] = text
-                segments.append(segment)
+        for audio, offset in audio_windows(contained(directory, track.name)):
+            speech, _ = model.transcribe(
+                audio, language="fr", task="transcribe",
+                vad_filter=True, hotwords=", ".join(lexicon) or None,
+                condition_on_previous_text=False, word_timestamps=True,
+            )
+            for item in speech:
+                text = item.text.strip()
+                if text:
+                    corrected = correct(text)
+                    segment = dict(speakerId=track.stem, startMs=offset + round(item.start * 1000),
+                                   endMs=offset + round(item.end * 1000), text=corrected)
+                    if corrected != text:
+                        segment["rawText"] = text
+                    segments.append(segment)
     segments.sort(key=lambda s: (s["startMs"], s["endMs"], s["speakerId"]))
     result = dict(schemaVersion=1, **metadata, language="fr", timeOrigin="session",
                   speakers=[p.stem for p in tracks], segments=segments)

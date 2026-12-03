@@ -12,7 +12,7 @@ Chaque campagne a une racine privée et sa propre base SQLite pour sessions, con
 
 L'adaptateur Discord reçoit des paquets Opus par utilisateur consenti. Écrire des fragments bornés, décodables avec leurs métadonnées et finalisés progressivement. Garder un journal de session avec une origine UTC pour l'audit et une horloge monotone pour les décalages. Vérifier si l'adaptateur expose des temps RTP utilisables. À défaut, mesurer les limites d'une timeline basée sur l'arrivée et enregistrer les lacunes. À la reconnexion, ouvrir une nouvelle époque de transport reliée à la même session. Après crash, récupérer les fragments terminés et signaler les intervalles incomplets. FFmpeg intervient hors capture pour lire et vérifier les pistes.
 
-Séparer l'autorisation de commande, l'accord des personnes et l'état de capture. Mettre en pause avant toute écriture provenant d'un nouvel arrivant non consenti. Publier l'état au départ, en pause, à la reprise et à l'arrêt. Arrêter la capture si le statut vocal ou les consentements deviennent inconnus.
+Séparer l'autorisation de commande, l'accord des personnes et l'état de capture. Actualiser les pistes individuellement à l’arrivée et au départ. En mode oral appliquer les accords préalables du groupe aux arrivées. En mode Discord attendre l’accord individuel avant d’écrire la nouvelle piste. Un refus explicite suspend toute la capture. Publier l'état au départ, en pause, à la reprise et à l'arrêt. Arrêter la capture si le statut vocal ou les consentements deviennent inconnus.
 
 ## Traitements après session
 
