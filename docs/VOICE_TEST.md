@@ -55,3 +55,9 @@ Choisir le salon puis **Rejoindre**. Le bot arrive en pause. Le menu présente l
 Quand le responsable est présent en vocal et que les accords sont réunis, cliquer sur **Enregistrer**. La durée exclut les pauses. Pour chaque personne présente, la régie montre les données audio reçues depuis le début de la prise, en Kio, et signale une activité récente. Les arrivées et les départs ordinaires laissent la prise active. **Terminer et quitter** ferme les pistes, libère le salon et lance la transcription si de l’audio a été reçu. Garder la fenêtre de lancement ouverte pendant le traitement. Fermer uniquement l’onglet laisse la régie fonctionner. Le lien affiché dans la fenêtre de lancement permet de le rouvrir.
 
 Dans Discord, ouvrir le chat associé au salon vocal. Le panneau du bot affiche **En pause**, **Enregistrement en cours** ou **Capture terminée**. Le bot annonce également les transitions dans le chat et actualise son activité. Chaque participant conserve ses commandes de pause et de retrait.
+
+## Choisir une campagne et vérifier l’écoute
+
+Ouvrir **RPG-Chronicle.cmd** puis sélectionner la campagne et son salon. Le choix reste verrouillé pendant la session et son traitement. Les anciennes commandes avec un fichier de configuration ouvrent encore la régie de cette campagne.
+
+Observer le bot depuis un second client Discord. À son arrivée en pause, le casque doit être barré. Démarrer une prise, vérifier que le casque redevient actif et que le compteur audio avance. Faire une pause, reprendre puis retirer un accord. Le casque doit se barrer à chacune des pauses et le compteur doit rester immobile. Le micro du bot reste coupé pendant la prise.

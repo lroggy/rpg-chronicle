@@ -1,13 +1,34 @@
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
 
-export async function dashboard(path: string, open = true) {
-  const config = JSON.parse(readFileSync(path, 'utf8'));
-  const allowed = new Set<string>([config.channelId, ...(config.channelIds ?? [])]);
+function campaignProfile(path: string) {
+  const config = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+  if (!config.applicationId || !config.tokenEnv || !config.campaign || config.enabled === false) return;
+  const title = String(config.displayName ?? config.campaign.replace(/(^|-)([a-z])/g,
+    (_: string, separator: string, letter: string) => (separator ? ' ' : '') + letter.toUpperCase()));
+  return { path, config, title, allowed: new Set<string>([config.channelId, ...(config.channelIds ?? [])]) };
+}
+
+export async function dashboard(path?: string, open = true) {
+  const root = 'local/campaigns';
+  const paths = path ? [path] : existsSync(root) ? readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory()).map(entry => join(root, entry.name, 'voice.json')).filter(existsSync) : [];
+  const profiles = new Map<string, NonNullable<ReturnType<typeof campaignProfile>>>();
+  for (const file of paths) {
+    try {
+      const profile = campaignProfile(file);
+      if (profile) profiles.set(profile.config.campaign, profile);
+    } catch { console.error('Configuration illisible :', file); }
+  }
+  const campaigns = [...profiles.values()].map(({ config, title }) => ({
+    id: config.campaign, title, bot: String(config.botName ?? config.applicationId),
+  }));
+  let selected = campaigns.length === 1 ? campaigns[0].id : '';
   const html = readFileSync(new URL('../../ui/voice.html', import.meta.url));
   let session: VoiceControls | undefined;
   let message = 'Hors du vocal';
@@ -27,9 +48,14 @@ export async function dashboard(path: string, open = true) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     const json = (value: unknown) => res.end(JSON.stringify(value));
     try {
+      const profile = profiles.get(selected);
       if (req.method === 'GET' && url.pathname === '/state') {
-        json({ campaign: config.campaign, channel, message, busy, session: session?.snapshot() });
+        json({ campaigns, campaign: selected, channel, message, busy, session: session?.snapshot() });
       } else if (req.method === 'GET' && url.pathname === '/channels') {
+        if (!profile || (url.searchParams.has('campaign') && url.searchParams.get('campaign') !== selected)) {
+          throw new Error('Choisis la campagne');
+        }
+        const { config, allowed } = profile;
         const token = process.env[config.tokenEnv];
         if (!token) throw new Error('Token Discord absent');
         const channels = await new REST().setToken(token).get(Routes.guildChannels(config.guildId)) as APIChannel[];
@@ -40,7 +66,15 @@ export async function dashboard(path: string, open = true) {
         busy = true;
         try {
           const command = url.searchParams.get('command') ?? '';
-          if (command === 'join') {
+          const campaign = url.searchParams.get('campaign');
+          if (command === 'select') {
+            if (session || !campaign || !profiles.has(campaign)) throw new Error('Changement de campagne indisponible');
+            selected = campaign;
+            message = 'Hors du vocal';
+          } else if (!profile || (campaign !== selected && !(path && campaign === null))) {
+            throw new Error('Vérifie la campagne sélectionnée');
+          } else if (command === 'join') {
+            const { path, allowed } = profile;
             const id = url.searchParams.get('channel') ?? '';
             if (session || !allowed.has(id)) throw new Error('Salon indisponible');
             session = await record(path, id, result => { session = undefined; channel = ''; message = result; });

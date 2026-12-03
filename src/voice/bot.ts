@@ -50,7 +50,7 @@ export async function record(path: string, selected?: string, onClose?: (message
     const sessionId = randomUUID();
 
     const connection = joinVoiceChannel({ channelId: channel.id, guildId: guild.id,
-      adapterCreator: guild.voiceAdapterCreator, selfDeaf: false, selfMute: true, daveEncryption: true });
+      adapterCreator: guild.voiceAdapterCreator, selfDeaf: true, selfMute: true, daveEncryption: true });
     abortSetup = () => { if (connection.state.status !== Status.Destroyed) connection.destroy(); };
     const session = new Session(join('data', c.campaign, sessionId), () => {
       for (const stream of connection.receiver.subscriptions.values()) stream.destroy();
@@ -116,7 +116,7 @@ export async function record(path: string, selected?: string, onClose?: (message
       if (after.status === Status.Disconnected) {
         setTimeout(() => {
           if (!stopped && connection.state.status === Status.Disconnected &&
-              (connection.rejoinAttempts >= 3 || !connection.rejoin())) failure();
+              (connection.rejoinAttempts >= 3 || !connection.rejoin({ channelId: c.channelId, selfDeaf: true, selfMute: true }))) failure();
         }, 5000).unref();
       }
     });
@@ -177,9 +177,15 @@ export async function record(path: string, selected?: string, onClose?: (message
     const instructions = oral ? 'Le responsable démarre sur la base des accords oraux déjà reçus. Les arrivées et les départs laissent la prise en cours. Le bouton Refuser suspend la capture.' : 'Chaque participant peut refuser ou retirer son accord. Le responsable lance la prise après accord unanime.';
     const idle = '⏸️ En pause · aucune voix enregistrée';
     const panel = await channel.send({ content: idle + '\n' + instructions, components });
+    let requestedDeaf = true;
     let last = '';
     let edits = Promise.resolve();
     refresh = () => {
+      const deaf = !session.recording;
+      if (!stopped && !stopPending && connection.state.status === Status.Ready && requestedDeaf !== deaf) {
+        requestedDeaf = deaf;
+        if (!connection.rejoin({ channelId: c.channelId, selfDeaf: requestedDeaf, selfMute: true })) { failure(); return; }
+      }
       const label = stopPending ? '⏹️ Capture terminée' : session.recording ? '🔴 ENREGISTREMENT EN COURS' : idle;
       if (label === last || stopped) return;
       last = label;

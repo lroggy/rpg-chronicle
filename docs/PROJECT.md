@@ -91,3 +91,5 @@ Le responsable règle par campagne combien de temps conserver l’audio, les tra
 - **Un récit vérifiable.** Sur une session longue contenant une rumeur, un projet abandonné et une scène jouée, retrouver chaque preuve depuis le relevé, corriger un nom puis régénérer le récit en conservant la correction.
 - **Une révélation maîtrisée.** Interroger le bot sur un fait réservé au MJ. Après révélation en jeu et validation, seule la formulation approuvée devient consultable, avec sa source.
 - **Une publication durable.** Simuler une coupure juste après la création d’une page Notion, relancer, puis publier une correction. Vérifier qu’une seule page contient la dernière version approuvée et qu’une restauration locale retrouve son lien.
+
+Dans la régie commune, la campagne sélectionne sa configuration vocale, son bot et sa destination de stockage. En vocal, le bot désactive sa propre écoute à l’arrivée et pendant chaque pause pour rendre son état visible à côté de son nom dans Discord. Le démarrage et la reprise réactivent son écoute.

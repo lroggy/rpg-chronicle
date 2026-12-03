@@ -206,13 +206,15 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
       login(){this.emit(discord.Events.ClientReady);return Promise.resolve()}
       destroy(){this.closed=true}
     }
+    const ears=[];
     const conn = Object.assign(new EventEmitter(), {state:{status:'ready'},voicePrivacyCode:'fixture',receiver:{subscriptions:new Map(),subscribe(user){
       const stream=Object.assign(new EventEmitter(),{destroy:()=>this.subscriptions.delete(user)});
       this.subscriptions.set(user,stream);return stream;
     }},
+      rejoin(options){ears.push(options.selfDeaf);return true},
       destroy(){this.state.status='destroyed'}});
     mock.module('discord.js',{namedExports:{Client,ActivityType:discord.ActivityType,ActionRowBuilder:discord.ActionRowBuilder,ButtonBuilder:discord.ButtonBuilder,ButtonStyle:discord.ButtonStyle,ChannelType:discord.ChannelType,Events:discord.Events,GatewayIntentBits:discord.GatewayIntentBits,UserSelectMenuBuilder:discord.UserSelectMenuBuilder}});
-    mock.module('@discordjs/voice',{namedExports:{VoiceConnectionStatus:voice.VoiceConnectionStatus,joinVoiceChannel:()=>conn}});
+    mock.module('@discordjs/voice',{namedExports:{VoiceConnectionStatus:voice.VoiceConnectionStatus,joinVoiceChannel:options=>{ears.push(options.selfDeaf);return conn}}});
     let jobs=0, rejectJob;
     mock.module('./dist/voice/process.js',{namedExports:{processInBackground:async()=>{
       jobs++;assert.equal(conn.state.status,'destroyed');
@@ -244,6 +246,10 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     assert.equal(conn.receiver.subscriptions.has(newcomer),false);
     await click('pause');
     assert.equal(controls.snapshot().phase,'En pause');
+    await controls.action('start');
+    await click('no');
+    assert.equal(controls.snapshot().phase,'En pause');
+    assert.deepEqual(ears,[true,false,true,false,true]);
     const first=click('stop');
     await new Promise(resolve=>setImmediate(resolve));
     await click('stop');
@@ -316,4 +322,29 @@ test('arrivée en mode Discord et retour avec un refus explicite', () => {
     session.roster([a,b]); assert.equal(session.recording,false);
     session.pause('fin'); encoder.delete();
   `);
+});
+
+test('la régie commune sélectionne la campagne et refuse une commande issue d’un ancien choix', () => {
+  run(['--input-type=module','-e', `
+    import { dashboard } from './dist/voice/dashboard.js';
+    import { mkdirSync, writeFileSync } from 'node:fs';
+    import assert from 'node:assert/strict';
+    process.chdir(process.argv[1]);
+    for(const campaign of ['aurore','nuit']){
+      const folder='local/campaigns/'+campaign;
+      mkdirSync(folder,{recursive:true});
+      writeFileSync(folder+'/voice.json',JSON.stringify({campaign,applicationId:'123',tokenEnv:'TEST',botName:'Barde'}));
+    }
+    const {origin,server}=await dashboard(undefined,false);
+    const state=async()=>await (await fetch(origin+'/state')).json();
+    const post=(command,campaign)=>fetch(origin+'/action?'+new URLSearchParams({command,campaign}),{method:'POST',headers:{origin}});
+    try{
+      assert.equal((await state()).campaign,'');
+      assert.deepEqual((await state()).campaigns.map(p=>p.id),['aurore','nuit']);
+      assert.equal((await post('select','nuit')).status,200);
+      assert.equal((await state()).campaign,'nuit');
+      assert.equal((await post('select','inconnue')).status,409);
+      assert.equal((await post('join','aurore')).status,409);
+    }finally{server.close();server.closeAllConnections()}
+  `,directory()]);
 });

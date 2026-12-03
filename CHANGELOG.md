@@ -15,3 +15,5 @@
 - Ajout de la régie vocale locale, des compteurs audio par participant et du panneau d’état actualisé dans Discord.
 
 - Capture continue pendant les arrivées et départs ordinaires, avec ajout des nouvelles pistes selon le mode de consentement. Transcription des longues pistes en fenêtres bornées de cinq minutes.
+
+- Lanceur graphique commun avec sélection de campagne et de bot. Le bot rejoint le vocal avec l’écoute désactivée et rétablit cet état à chaque pause.
