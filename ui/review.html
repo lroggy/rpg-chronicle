@@ -8,10 +8,11 @@
 *{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#202e29;font:16px/1.5 system-ui,sans-serif}
 main{width:min(920px,100%);margin:4vh auto;padding:24px}header{border-bottom:2px solid #2f473a;margin-bottom:20px}
 h1{font:500 38px Georgia,serif;margin:0 0 12px}h2{font:500 25px Georgia,serif;margin:0 0 12px}
-button,textarea{font:inherit;color:inherit;border:1px solid #798479;border-radius:6px;background:white;padding:8px 12px}
+button,textarea,input{font:inherit;color:inherit;border:1px solid #798479;border-radius:6px;background:white;padding:8px 12px}
 button:not(:disabled){cursor:pointer}.primary{color:white;background:#264b3e}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
 article{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px;margin:20px 0}
+input{margin:4px 0 10px;width:min(360px,100%)}form label{display:block}
 textarea{width:100%;min-height:100px;display:block;margin:6px 0}audio{display:block;width:100%;margin:12px 0}
 ol{list-style:none;padding:0}li button{width:100%;text-align:left;margin:3px 0}
 li button[aria-current=true]{border:2px solid #264b3e;background:#e4ece4}small{color:#506158}#error{color:#9b2326}
@@ -27,6 +28,15 @@ li button[aria-current=true]{border:2px solid #264b3e;background:#e4ece4}small{c
 <label for="correction">Texte de la réplique</label>
 <textarea id="correction" maxlength="4000"></textarea>
 <div class="bar"><button id="save" class="primary">Enregistrer la correction</button><button id="reset">Rétablir le texte d’origine</button><span id="saved" role="status"></span></div>
+<div class="bar"><button id="openLexicon" aria-expanded="false" aria-controls="lexicon">Ajouter au lexique de la campagne</button></div>
+<form id="lexicon" hidden>
+<label for="word">Graphie officielle</label>
+<input id="word" required maxlength="100">
+<label for="alias">Variante mal transcrite (facultative)</label>
+<input id="alias" maxlength="100">
+<div class="bar"><button id="saveLexicon" class="primary">Enregistrer dans le lexique</button>
+<span id="lexiconStatus" role="status"></span></div>
+</form>
 <details><summary>Texte d’origine</summary><p id="original"></p></details>
 </article>
 <nav class="bar" aria-label="Pages des répliques"><button id="previous">Précédent</button><span id="page"></span><button id="next">Suivant</button></nav>
@@ -107,6 +117,31 @@ el('save').onclick=async()=>{
     el('save').disabled=el('reset').disabled=el('correction').disabled=false;
     list();
   }
+};
+el('openLexicon').onclick=()=>{
+  const form=el('lexicon');
+  form.hidden=!form.hidden;
+  el('openLexicon').setAttribute('aria-expanded',String(!form.hidden));
+  if(!form.hidden){
+    const text=el('correction');
+    const selection=text.value.slice(text.selectionStart,text.selectionEnd).trim();
+    if(selection&&selection.length<=100)el('word').value=selection;
+    el('word').focus();
+  }
+};
+el('lexicon').onsubmit=async event=>{
+  event.preventDefault();
+  const button=el('saveLexicon'), status=el('lexiconStatus');
+  button.disabled=true;
+  status.textContent='';
+  try{
+    const result=await request('/review-lexicon',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({word:el('word').value,alias:el('alias').value})});
+    status.textContent=result.alias?'« '+result.alias+' » → « '+result.word+' » enregistré.':
+      '« '+result.word+' » est dans le lexique.';
+    el('lexicon').reset();
+  }catch(error){status.textContent=error.message}
+  finally{button.disabled=false}
 };
 el('previous').onclick=()=>{page--;list()};
 el('next').onclick=()=>{page++;list()};

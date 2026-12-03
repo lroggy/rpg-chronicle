@@ -71,3 +71,7 @@ Dans la régie, choisir une séance transcrite et cliquer sur **Relire et corrig
 Si une nouvelle transcription change le texte, la position ou les horodatages d’une réplique, la correction précédente ne lui est pas réattribuée automatiquement.
 
 Dans le dialogue lisible, les fragments rapprochés d’un même locuteur sont regroupés quand la ponctuation indique que sa phrase continue. Un changement de voix, une pause marquée ou une ponctuation de fin délimite un nouveau bloc. Le JSON et l’écran de relecture conservent les segments du modèle pour retrouver les extraits précis. Sur les pistes longues, le traitement utilise aussi des fenêtres d’environ cinq minutes. Il cherche un silence près de la limite et peut couper dans la parole si aucun silence n’est trouvé.
+
+### Réutiliser une graphie pour les séances suivantes
+
+Dans **Relire et corriger**, sélectionne une réplique puis clique sur **Ajouter au lexique de la campagne**. Tu peux sélectionner le nom dans le champ de correction avant d’ouvrir le formulaire pour préremplir sa graphie officielle. Indique, si nécessaire, la variante que le modèle écrit à tort. La graphie sert d’indice à Faster-Whisper. La variante est remplacée par la graphie officielle lors des prochaines transcriptions de cette campagne. Le bouton **Enregistrer la correction** continue de servir à corriger la séance déjà transcrite.

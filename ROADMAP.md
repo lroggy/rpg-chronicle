@@ -24,4 +24,4 @@ Essai accéléré du 3 décembre 2026 pour les sessions longues. Sur une horloge
 
 Le bilan de fin de session est disponible dans la régie. Les deux anciennes prises transcrites de Knight servent de contrôle de compatibilité. La régie récupère les paquets complets après arrêt brutal du processus de capture. Une vérification en partie reste prévue.
 
-Un premier atelier de relecture permet d’écouter une réplique, de corriger son texte et de réutiliser la correction dans la chronique. L’ajout au lexique depuis la régie reste à faire.
+Un premier atelier de relecture permet d’écouter une réplique, de corriger son texte et de réutiliser la correction dans la chronique. Une graphie et sa variante peuvent être ajoutées au lexique de la campagne depuis la relecture.

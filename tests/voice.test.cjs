@@ -495,6 +495,19 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
       const save=(source)=>fetch(origin+'/review-save'+query,{method:'POST',headers:{origin:source},body:JSON.stringify(change)});
       assert.equal((await save('http://example.test')).status,404);
       assert.equal((await save(origin)).status,200);
+      const lexicon=(word,alias,source=origin,campaign='essai')=>fetch(origin+'/review-lexicon?campaign='+campaign+'&id='+id,{
+        method:'POST',headers:{origin:source,'Content-Type':'application/json'},body:JSON.stringify({word,alias})
+      });
+      assert.equal((await lexicon('Aurore','Haut Rore','http://example.test')).status,404);
+      assert.equal((await lexicon('Aurore','Haut Rore',origin,'autre')).status,409);
+      assert.deepEqual(await (await lexicon('Aurore','Haut Rore')).json(),{word:'Aurore',alias:'Haut Rore'});
+      assert.deepEqual(await (await lexicon('AURORE','HAUT RORE')).json(),{word:'Aurore',alias:'Haut Rore'});
+      assert.equal((await lexicon('Alve','Haut Rore')).status,409);
+      assert.equal((await lexicon('Haut Rore','')).status,409);
+      const updated=JSON.parse(readFileSync(config,'utf8'));
+      assert.deepEqual(updated.transcription,{lexicon:['Aurore'],aliases:{'Haut Rore':'Aurore'}});
+      assert.equal(updated.chronicle.model,'fictif');
+
     } finally {server.close();server.closeAllConnections()}
 
     assert.throws(()=>saveCorrection('essai',id,change),/déjà été modifiée/);

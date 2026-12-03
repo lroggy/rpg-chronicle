@@ -6,6 +6,7 @@ import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { sessionList, sessionSummary, transcript } from './summary.js';
 import { processInBackground } from './process.js';
 import { audioExcerpt, review, saveCorrection } from './review.js';
+import { addCampaignTerm } from './lexicon.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
 
@@ -60,15 +61,16 @@ export async function dashboard(path?: string, open = true) {
       const profile = profiles.get(selected);
       if (req.method === 'GET' && url.pathname === '/state') {
         json({ campaigns, campaign: selected, channel, message, busy: busy || !!job, job, session: session?.snapshot() });
-      } else if (['/review-data', '/review-audio', '/review-save'].includes(url.pathname)) {
+      } else if (['/review-data', '/review-audio', '/review-save', '/review-lexicon'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';
         const id = url.searchParams.get('id') ?? '';
-        if (!profiles.has(campaign)) throw new Error('Campagne indisponible');
+        const reviewProfile = profiles.get(campaign);
+        if (!reviewProfile) throw new Error('Campagne indisponible');
         if (req.method === 'GET' && url.pathname === '/review-data') json(review(campaign, id));
         else if (req.method === 'GET' && url.pathname === '/review-audio') {
           const clip = await audioExcerpt(campaign, id, Number(url.searchParams.get('index') ?? NaN));
           res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': clip.length }).end(clip);
-        } else if (req.method === 'POST' && url.pathname === '/review-save' && req.headers.origin === origin) {
+        } else if (req.method === 'POST' && ['/review-save', '/review-lexicon'].includes(url.pathname) && req.headers.origin === origin) {
           const chunks: Buffer[] = [];
           let size = 0;
           for await (const chunk of req) {
@@ -76,7 +78,9 @@ export async function dashboard(path?: string, open = true) {
             if (size > 32000) throw new Error('Correction trop longue');
             chunks.push(chunk);
           }
-          json(saveCorrection(campaign, id, JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+          const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          json(url.pathname === '/review-lexicon' ? addCampaignTerm(reviewProfile.path, campaign, input) :
+            saveCorrection(campaign, id, input));
         } else res.writeHead(404).end();
       } else if (req.method === 'GET' && ['/sessions','/summary','/transcript'].includes(url.pathname)) {
         if (!profile || url.searchParams.get('campaign') !== selected) throw new Error('Choisis la campagne');
