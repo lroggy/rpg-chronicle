@@ -95,7 +95,12 @@ function drawReport(){
  const stage=state.job?.progress || (processing?state.session.progress:'');
  el('reportStatus').textContent=reportError || stage || (phase==='Échec du traitement'?phase:
    d?(d.hasTranscript?'Transcription prête':d.hasAudio?'Transcription à relancer':'Session sans piste audio'):'Lecture du bilan…');
- el('duration').textContent=d?'Session '+elapsed(d.end)+' · Enregistrement actif '+elapsed(d.recorded):'';
+ const interrupted=d?.status==='interrupted';
+ if(interrupted)el('reportStatus').textContent='Session interrompue · '+el('reportStatus').textContent;
+ el('duration').textContent=d?(interrupted?'Dernier repère connu ':'Session ')+elapsed(d.end)+
+   (interrupted?' · Dernier paquet '+(d.lastPacket===null?'absent':elapsed(d.lastPacket)):
+   ' · Enregistrement actif '+elapsed(d.recorded)):'';
+ el('reportRetry').textContent=interrupted?'Récupérer et transcrire':'Relancer la transcription';
  el('interruptions').textContent=d?(d.pauses.length?d.pauses.map(p=>elapsed(p.ms)+' · '+p.reason).join(' / '):'Aucune interruption consignée.'):'';
  el('trackReport').replaceChildren(...(d?.tracks||[]).map(t=>{
    const li=document.createElement('li'), name=document.createElement('strong'), detail=document.createElement('small');

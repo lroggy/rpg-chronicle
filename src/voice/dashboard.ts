@@ -93,7 +93,7 @@ export async function dashboard(path?: string, open = true) {
             if (!report.hasAudio || report.hasTranscript) throw new Error('Cette session ne nécessite pas de relance');
             const task = { id, progress: 'Export des pistes' };
             job = task;
-            void processInBackground(profile.path,id,stage => { task.progress = stage; })
+            void processInBackground(profile.path,id,stage => { task.progress = stage; }, report.status === 'interrupted')
               .then(() => { message = 'Transcription prête sur le PC'; })
               .catch(() => { message = 'Échec du traitement. Les pistes sont conservées.'; })
               .finally(() => { job = undefined; });

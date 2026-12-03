@@ -76,6 +76,9 @@ def transcribe_session(directory, model, metadata, lexicon, aliases=None):
         raise ValueError("Exporter toutes les pistes de la session en WAV avant la transcription")
     segments = []
     for track in tracks:
+        # The exporter can produce a header-only WAV from a torn first packet.
+        if track.stat().st_size == 44:
+            continue
         for audio, offset in audio_windows(contained(directory, track.name)):
             speech, _ = model.transcribe(
                 audio, language="fr", task="transcribe",

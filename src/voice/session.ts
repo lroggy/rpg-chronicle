@@ -20,7 +20,7 @@ export class Session {
 
   constructor(readonly directory: string, private readonly releaseStreams?: () => void) {
     mkdirSync(directory, { recursive: true });
-    this.event('session', { utc: new Date().toISOString(), format: 1 });
+    this.event('session', { utc: new Date().toISOString(), format: 1, pid: process.pid });
   }
 
   event(type: string, detail: object = {}) {

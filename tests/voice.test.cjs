@@ -408,3 +408,41 @@ test('bilan local : pauses, temps des paquets, piste exclue, transcript et clois
     await assert.rejects(transcript('autre',id));await assert.rejects(sessionSummary('essai','../'));
   `,directory()]);
 });
+
+test('récupération après disparition du processus de capture avec deux pistes et une fin tronquée', () => {
+  run(['--input-type=module','-e', `
+    import {spawnSync} from 'node:child_process';
+    import {appendFileSync,readFileSync} from 'node:fs';
+    import {sessionSummary} from './dist/voice/summary.js';
+    import {exportSession} from './dist/voice/export.js';
+    import assert from 'node:assert/strict';
+    const temp=process.argv[1], id='00000000-0000-4000-8000-000000000002';
+    const dir='data/essai/'+id;
+    const child=spawnSync(process.execPath,['--input-type=module','-e',${JSON.stringify(setup + `
+      session.roster([a,b]);session.consent(a,true);session.consent(b,true);session.start();
+      session.packet(a,tone(440));session.packet(b,tone(880));
+      process.exit(42);
+    `)},temp+'/'+dir]);
+    assert.equal(child.status,42);
+    process.chdir(temp);
+    const journal=dir+'/events.jsonl', original=readFileSync(journal,'utf8');
+    const active=original.replace(/"pid":\\d+/, '"pid":'+process.pid);
+    const {writeFileSync}=await import('node:fs');
+    writeFileSync(journal,active);
+    await assert.rejects(sessionSummary('essai',id),/processus actif/);
+    writeFileSync(journal,original);
+    appendFileSync(journal,'{"ms":');
+    appendFileSync(dir+'/10000000000000002.packets',Buffer.from([1,2,3]));
+    const report=await sessionSummary('essai',id);
+    assert.equal(report.status,'interrupted');
+    assert.equal(report.tracks.length,2);
+    assert.equal(report.tracks[1].truncated,true);
+    assert.ok(report.tracks.every(t=>t.first!==null));
+    exportSession(dir);
+    for (const speaker of ['10000000000000001','10000000000000002']){
+      const wav=readFileSync(dir+'/'+speaker+'.wav');
+      assert.ok(wav.readUInt32LE(40)>=1920);
+    }
+    assert.equal(readFileSync(journal,'utf8'),original+'{"ms":');
+  `,directory()]);
+});

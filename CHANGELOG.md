@@ -21,3 +21,5 @@
 - Sélection des pistes individuelles dans la régie et exclusions initiales configurables par campagne pour les bots de musique.
 
 - Bilan de capture dans la régie avec historique par campagne, plages d’activité des pistes, progression par étape, consultation du transcript et relance du traitement des prises clôturées.
+
+- Récupération et transcription depuis la régie des prises interrompues dont le processus de capture est arrêté.

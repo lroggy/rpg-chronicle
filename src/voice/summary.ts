@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { captureState, isClosure, readJournal } from './journal.js';
 
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/;
 const speaker = /^\d{17,20}$/;
@@ -53,29 +54,31 @@ async function packetTimes(file: string) {
 
 export async function sessionSummary(campaign: string, id: string) {
   const journal = await safeFile(campaign, id, 'events.jsonl');
-  const lines = (await readFile(journal, 'utf8')).trim().split(/\r?\n/);
+  const events = readJournal(await readFile(journal, 'utf8'));
+  const status = captureState(events);
+  if (status === 'open') throw new Error('La prise est encore ouverte dans un processus actif.');
+  if (status === 'unknown') throw new Error('Session ancienne sans clôture. Son état ne peut pas être vérifié.');
   const names = new Map<string,string>(), members = new Set<string>(), excluded = new Set<string>();
   const pauses: { ms: number; reason: string }[] = [];
   let started: number | null = null, recorded = 0, end: number | null = null, date = '';
-  for (const line of lines) {
-    const e = JSON.parse(line);
+  for (const e of events) {
     if (end !== null) break;
-    if (e.type === 'session') date = e.utc;
-    if (e.type === 'locuteur') names.set(e.id,e.nom);
-    if (e.type === 'participants') for (const member of e.ids) members.add(member);
-    if (e.type === 'sélection-piste') {
+    if (e.type === 'session') date = e.utc ?? '';
+    if (e.type === 'locuteur' && e.id && e.nom) names.set(e.id,e.nom);
+    if (e.type === 'participants') for (const member of e.ids ?? []) members.add(member);
+    if (e.type === 'sélection-piste' && e.id) {
       if (e.incluse) excluded.delete(e.id); else excluded.add(e.id);
     }
     if (e.type === 'enregistrement') started = e.ms;
     if (e.type === 'pause') {
-      const closing = ['arrêt','fin demandée'].includes(e.reason);
-      if (!closing && (started !== null || /interrompue|indisponible|quitté/i.test(e.reason))) pauses.push({ms:e.ms,reason:e.reason});
+      const closing = isClosure(e);
+      const reason = e.reason ?? 'Pause';
+      if (!closing && (started !== null || /interrompue|indisponible|quitté/i.test(reason))) pauses.push({ms:e.ms,reason});
       if (started !== null) recorded += e.ms - started;
       started = null;
       if (closing) end = e.ms;
     }
   }
-  if (end === null) throw new Error('Cette session ne possède pas encore de clôture.');
   const files = await readdir(join(root(campaign),id));
   for (const name of files) if (/^\d{17,20}\.packets$/.test(name)) members.add(name.split('.')[0]);
   const tracks = [];
@@ -85,5 +88,11 @@ export async function sessionSummary(campaign: string, id: string) {
     const times = files.includes(name) ? await packetTimes(await safeFile(campaign,id,name)) : { first:null,last:null,truncated:false };
     tracks.push({ name:names.get(person) ?? person, excluded:excluded.has(person), ...times });
   }
-  return { id,date,end,recorded,pauses,tracks,hasAudio:tracks.some(t=>t.first!==null),hasTranscript:files.includes('transcript.txt') };
+  const lastPacket = tracks.reduce<number | null>((last, track) =>
+    track.last === null ? last : Math.max(last ?? 0, track.last), null);
+  if (end === null) {
+    end = Math.max(events.at(-1)?.ms ?? 0, lastPacket ?? 0);
+    if (started !== null && lastPacket !== null) recorded += Math.max(0, lastPacket - started);
+  }
+  return { id,date,end,recorded,pauses,tracks,status,lastPacket,hasAudio:tracks.some(t=>t.first!==null),hasTranscript:files.includes('transcript.txt') };
 }
