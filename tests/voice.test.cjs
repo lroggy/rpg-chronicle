@@ -379,3 +379,32 @@ test('une piste exclue avant la prise reste absente du disque après un retour e
     encoder.delete();
   `);
 });
+
+test('bilan local : pauses, temps des paquets, piste exclue, transcript et cloisonnement', () => {
+  run(['--input-type=module','-e', `
+    import {mkdirSync,writeFileSync} from 'node:fs';
+    import {sessionSummary,sessionList,transcript} from './dist/voice/summary.js';
+    import assert from 'node:assert/strict';
+    process.chdir(process.argv[1]);
+    const id='00000000-0000-4000-8000-000000000001', dir='data/essai/'+id;
+    const a='10000000000000001', b='10000000000000002';
+    mkdirSync(dir,{recursive:true});
+    const events=[{type:'session',utc:'2026-01-01T10:00:00Z',ms:0},
+      {type:'participants',ids:[a,b],ms:1},{type:'sélection-piste',id:b,incluse:false,ms:2},
+      {type:'locuteur',id:a,nom:'Aurore',ms:3},{type:'enregistrement',ms:100},
+      {type:'pause',reason:'Connexion vocale interrompue',ms:400},
+      {type:'enregistrement',ms:800},{type:'pause',reason:'fin demandée',ms:1200},
+      {type:'pause',reason:'arrêt',ms:9000}];
+    writeFileSync(dir+'/events.jsonl',events.map(e=>JSON.stringify(e)).join('\\n'));
+    const packet=ms=>{const out=Buffer.alloc(7);out.writeUInt32LE(ms);out.writeUInt16LE(1,4);return out};
+    writeFileSync(dir+'/'+a+'.packets',Buffer.concat([packet(150),packet(950),Buffer.alloc(2)]));
+    writeFileSync(dir+'/transcript.txt','Bonjour');
+    assert.equal((await sessionList('essai'))[0].id,id);
+    const s=await sessionSummary('essai',id);
+    assert.equal(s.recorded,700);assert.equal(s.end,1200);assert.equal(s.pauses.length,1);
+    assert.deepEqual(s.tracks[0],{name:'Aurore',excluded:false,first:150,last:950,truncated:true});
+    assert.equal(s.tracks[1].excluded,true);assert.equal(s.tracks[1].first,null);
+    assert.equal(s.hasTranscript,true); assert.equal(await transcript('essai',id),'Bonjour');
+    await assert.rejects(transcript('autre',id));await assert.rejects(sessionSummary('essai','../'));
+  `,directory()]);
+});

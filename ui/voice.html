@@ -19,6 +19,11 @@ ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;borde
 <hr><div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
 <small id="hint"></small></article>
 <section><h2>Pistes à enregistrer</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small></section>
+<section id="report" hidden><h2>Bilan de session</h2>
+<label for="history">Session à consulter</label><select id="history"></select>
+<p id="reportStatus" role="status"></p><p id="duration"></p><ul id="trackReport"></ul><p id="interruptions"></p>
+<div class="bar"><a id="openTranscript" target="_blank" rel="noopener" hidden>Ouvrir le transcript</a>
+<button id="reportRetry" hidden>Relancer la transcription</button></div></section>
 <p id="error" role="alert"></p></main>
 <script>
 const el=id=>document.getElementById(id);
@@ -71,7 +76,61 @@ function render(){
      : 'Piste exclue';
  }
  for(const row of rows.values())row.remove();
+ updateReport();
 }
+let historyKey='', version=0, reportData=null, reportError='';
+function elapsed(ms){
+ return [Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+async function loadReport(){
+ const ticket=++version;
+ reportData=null;reportError='';drawReport();
+ const query=new URLSearchParams({campaign:state.campaign,id:el('history').value});
+ try{const data=await api('/summary?'+query);if(ticket===version)reportData=data}
+ catch(e){if(ticket===version)reportError=e.message}
+ if(ticket===version)drawReport();
+}
+function drawReport(){
+ const d=reportData, phase=state.session?.phase, processing=phase==='Traitement local';
+ const stage=state.job?.progress || (processing?state.session.progress:'');
+ el('reportStatus').textContent=reportError || stage || (phase==='Échec du traitement'?phase:
+   d?(d.hasTranscript?'Transcription prête':d.hasAudio?'Transcription à relancer':'Session sans piste audio'):'Lecture du bilan…');
+ el('duration').textContent=d?'Session '+elapsed(d.end)+' · Enregistrement actif '+elapsed(d.recorded):'';
+ el('interruptions').textContent=d?(d.pauses.length?d.pauses.map(p=>elapsed(p.ms)+' · '+p.reason).join(' / '):'Aucune interruption consignée.'):'';
+ el('trackReport').replaceChildren(...(d?.tracks||[]).map(t=>{
+   const li=document.createElement('li'), name=document.createElement('strong'), detail=document.createElement('small');
+   name.textContent=t.name;
+   detail.textContent=(t.first===null?'Aucun paquet':elapsed(t.first)+' – '+elapsed(t.last))+
+     (t.excluded?' · Piste exclue à la clôture':'')+(t.truncated?' · Fin de piste incomplète':'');
+   li.append(name,detail);return li;
+ }));
+ const link=el('openTranscript');
+ link.hidden=!d?.hasTranscript;
+ if(d?.hasTranscript)link.href='/transcript?'+new URLSearchParams({campaign:state.campaign,id:d.id});
+ el('reportRetry').hidden=!!state.session||!!state.job||!d?.hasAudio||d.hasTranscript;
+ el('reportRetry').disabled=pending||state.busy;
+}
+function updateReport(){
+ const current=state.session;
+ const visible=!!state.campaign&&(!current||['Traitement local','Échec du traitement'].includes(current.phase));
+ const key=JSON.stringify([state.campaign,visible,current?.id,current?.phase,state.job?.id]);
+ if(key===historyKey){if(visible)drawReport();return}
+ historyKey=key;
+ const ticket=++version;
+ el('report').hidden=true;reportData=null;reportError='';
+ if(!visible)return;
+ const picker=el('history');
+ api('/sessions?campaign='+encodeURIComponent(state.campaign)).then(items=>{
+   if(ticket!==version||!items.length)return;
+   picker.replaceChildren(...items.map(item=>new Option(new Date(item.date).toLocaleString('fr-FR'),item.id)));
+   picker.value=current?.id||state.job?.id||items[0].id;
+   picker.disabled=!!current||!!state.job;
+   el('report').hidden=false;
+   void loadReport();
+ }).catch(e=>{if(ticket===version){el('report').hidden=false;reportError=e.message;drawReport()}});
+}
+el('history').onchange=loadReport;
+el('reportRetry').onclick=()=>action('retry-session',state.campaign);
 let loadedCampaign;
 let channelRequest=0;
 async function refresh(){
@@ -102,7 +161,7 @@ async function action(command,campaign,participant=''){
  if(pending)return;
  pending=true;render();el('error').textContent='';
  try{
-   const params=new URLSearchParams({command,campaign,participant,channel:el('channel').value});
+   const params=new URLSearchParams({command,campaign,participant,id:el('history').value,channel:el('channel').value});
    await api('/action?'+params,'POST');
  }catch(e){el('error').textContent=e.message}
  finally{pending=false;await refresh()}

@@ -58,7 +58,10 @@ export async function record(path: string, selected?: string, onClose?: (message
     const session = new Session(join('data', c.campaign, sessionId), () => {
       for (const stream of connection.receiver.subscriptions.values()) stream.destroy();
     });
-    for (const id of c.excludedParticipantIds ?? []) session.excluded.add(id);
+    for (const id of c.excludedParticipantIds ?? []) {
+      session.excluded.add(id);
+      session.event('sélection-piste', { id, incluse: false });
+    }
     let stopped = false;
     let stopPending = false;
     let retryAvailable = false;
@@ -145,7 +148,6 @@ export async function record(path: string, selected?: string, onClose?: (message
       });
     }
     function follow(id: string) {
-      if (session.excluded.has(id)) return;
       const name = guild.voiceStates.cache.get(id)?.member?.displayName;
       if (name) session.event('locuteur', { id, nom: name });
       subscribe(id);
@@ -157,9 +159,11 @@ export async function record(path: string, selected?: string, onClose?: (message
     ] as const;
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(actions.map(([key, label, style]) =>
       new ButtonBuilder().setCustomId(sessionId + ':' + key).setLabel(label).setStyle(style)));
+    let progress = 'Export des pistes';
     async function finishProcessing() {
       try {
-        await processInBackground(path, sessionId);
+        progress = 'Export des pistes';
+        await processInBackground(path, sessionId, stage => { progress = stage; });
       } catch (error) {
         console.error('Échec du traitement local', error);
         retryAvailable = true;
@@ -217,6 +221,7 @@ export async function record(path: string, selected?: string, onClose?: (message
       (oral ? session.oralConsentAvailable : session.unanimous) && !session.recording;
     const controls: VoiceControls = {
       snapshot: () => ({
+        id: sessionId, progress: stopPending ? progress : undefined,
         phase: stopPending ? (retryAvailable ? 'Échec du traitement' : 'Traitement local') :
           session.recording ? 'Enregistrement' : available() ? 'En pause' : 'Connexion vocale',
         ready: available(), canStart: !starting && canStart(), seconds: session.seconds,

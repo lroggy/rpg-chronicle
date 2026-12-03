@@ -5,18 +5,19 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportSession } from './export.js';
 
-function run(program: string, args: string[]) {
+function run(program: string, args: string[], progress?: (stage: string) => void) {
   return new Promise<void>((ok, fail) => {
-    const child = spawn(program, args, { stdio: 'inherit', windowsHide: true });
+    const child = spawn(program, args, { stdio: progress ? ['inherit','inherit','inherit','ipc'] : 'inherit', windowsHide: true });
+    if (progress) child.on('message', stage => { if (typeof stage === 'string') progress(stage); });
     child.once('error', fail);
     child.once('exit', code => code === 0 ? ok() : fail(new Error(`Traitement interrompu (code ${code})`)));
   });
 }
 
 // Keep Discord heartbeats and interactions responsive during Opus decoding.
-export function processInBackground(config: string, session: string) {
+export function processInBackground(config: string, session: string, progress?: (stage: string) => void) {
   const cli = fileURLToPath(new URL('./cli.js', import.meta.url));
-  return run(process.execPath, [cli, 'process', config, session]);
+  return run(process.execPath, [cli, 'process', config, session], progress);
 }
 
 function timestamp(ms: number) {
@@ -37,8 +38,10 @@ export async function processSession(config: string, id: string) {
   }
   if (!readdirSync(dir).some(name => /^\d{17,20}\.packets$/.test(name))) return false;
   exportSession(dir);
+  process.send?.('Transcription française en cours');
   const python = resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   await run(python, ['transcription/transcribe.py', config, id]);
+  process.send?.('Écriture du dialogue');
   const names = new Map(events.filter(e => e.type === 'locuteur').map(e => [e.id, e.nom]));
   const { segments }: { segments: { startMs: number; endMs: number; speakerId: string; text: string }[] } =
     JSON.parse(readFileSync(join(dir, 'transcript.json'), 'utf8'));

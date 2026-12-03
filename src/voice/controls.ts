@@ -1,5 +1,7 @@
 export interface VoiceControls {
   snapshot(): {
+    id: string;
+    progress?: string;
     phase: string;
     ready: boolean;
     canStart: boolean;

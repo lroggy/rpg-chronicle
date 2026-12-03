@@ -3,6 +3,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
+import { sessionList, sessionSummary, transcript } from './summary.js';
+import { processInBackground } from './process.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
 
@@ -31,6 +33,7 @@ export async function dashboard(path?: string, open = true) {
   let selected = campaigns.length === 1 ? campaigns[0].id : '';
   const html = readFileSync(new URL('../../ui/voice.html', import.meta.url));
   let session: VoiceControls | undefined;
+  let job: { id: string; progress: string } | undefined;
   let message = 'Hors du vocal';
   let channel = '';
   let busy = false;
@@ -50,7 +53,17 @@ export async function dashboard(path?: string, open = true) {
     try {
       const profile = profiles.get(selected);
       if (req.method === 'GET' && url.pathname === '/state') {
-        json({ campaigns, campaign: selected, channel, message, busy, session: session?.snapshot() });
+        json({ campaigns, campaign: selected, channel, message, busy: busy || !!job, job, session: session?.snapshot() });
+      } else if (req.method === 'GET' && ['/sessions','/summary','/transcript'].includes(url.pathname)) {
+        if (!profile || url.searchParams.get('campaign') !== selected) throw new Error('Choisis la campagne');
+        const id = url.searchParams.get('id') ?? '';
+        if (url.pathname === '/sessions') json(await sessionList(selected));
+        else if (url.pathname === '/summary') json(await sessionSummary(selected,id));
+        else {
+          const content = await transcript(selected,id);
+          res.setHeader('Content-Type','text/plain; charset=utf-8');
+          res.end(content);
+        }
       } else if (req.method === 'GET' && url.pathname === '/channels') {
         if (!profile || (url.searchParams.has('campaign') && url.searchParams.get('campaign') !== selected)) {
           throw new Error('Choisis la campagne');
@@ -62,7 +75,7 @@ export async function dashboard(path?: string, open = true) {
         json(channels.filter(c => allowed.has(c.id) && c.type === ChannelType.GuildVoice)
           .map(c => ({ id: c.id, name: c.name })));
       } else if (req.method === 'POST' && url.pathname === '/action' && req.headers.origin === origin) {
-        if (busy) throw new Error('Commande en cours');
+        if (busy || job) throw new Error('Commande en cours');
         busy = true;
         try {
           const command = url.searchParams.get('command') ?? '';
@@ -73,6 +86,17 @@ export async function dashboard(path?: string, open = true) {
             message = 'Hors du vocal';
           } else if (!profile || (campaign !== selected && !(path && campaign === null))) {
             throw new Error('Vérifie la campagne sélectionnée');
+          } else if (command === 'retry-session') {
+            if (session) throw new Error('Une session est en cours');
+            const id = url.searchParams.get('id') ?? '';
+            const report = await sessionSummary(selected,id);
+            if (!report.hasAudio || report.hasTranscript) throw new Error('Cette session ne nécessite pas de relance');
+            const task = { id, progress: 'Export des pistes' };
+            job = task;
+            void processInBackground(profile.path,id,stage => { task.progress = stage; })
+              .then(() => { message = 'Transcription prête sur le PC'; })
+              .catch(() => { message = 'Échec du traitement. Les pistes sont conservées.'; })
+              .finally(() => { job = undefined; });
           } else if (command === 'join') {
             const { path, allowed } = profile;
             const id = url.searchParams.get('channel') ?? '';
