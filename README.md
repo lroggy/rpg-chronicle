@@ -24,3 +24,5 @@ La [transcription française locale](docs/TRANSCRIPTION.md) convertit les WAV en
 La [régie vocale locale](docs/VOICE_TEST.md#piloter-une-session-depuis-le-pc) permet de choisir un salon, piloter la capture et suivre les pistes depuis le navigateur.
 
 Sous Windows, ouvrir **RPG-Chronicle.cmd**, choisir la campagne puis le salon. Le bot associé est indiqué à côté du choix de campagne. La régie découvre les profils vocaux activés dans `local/campaigns/<campagne>/voice.json`. Les champs facultatifs `displayName` et `botName` personnalisent les libellés. Sous Linux, ouvrir la même régie avec `corepack yarn voice panel` après compilation.
+
+Le [profil générique Le Témoin](docs/GENERIC_PROFILE.md) est disponible dès le premier lancement. Il fournit une voix de conteur et des paramètres de transcription pour n’importe quelle table de jeu. Sa connexion Discord se configure localement.

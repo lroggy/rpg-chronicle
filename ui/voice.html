@@ -14,6 +14,7 @@ ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;borde
 #error{color:#a12729}small{color:#506158}label{display:block;margin-bottom:6px}
 </style><main><header><small>RPG Chronicle</small><h1>Régie vocale</h1></header>
 <section><label for="campaign">Campagne</label><select id="campaign" aria-describedby="bot"></select> <small id="bot"></small></section>
+<p id="setup" hidden>Pour activer Le Témoin, copie le profil fourni dans <code>local/campaigns/generique/voice.json</code> et renseigne les identifiants Discord et la variable de token locale. Puis relance la régie.</p>
 <section><label for="channel">Salon vocal</label><div class="bar"><select id="channel"></select><button id="join">Rejoindre</button><button id="reload" title="Actualiser les salons">Actualiser</button></div></section>
 <article><div class="bar"><span id="phase" role="status">Connexion à la régie…</span><time id="clock" title="Durée enregistrée">00:00</time></div>
 <hr><div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
@@ -42,11 +43,12 @@ function render(){
  if(!pending)picker.value=state.campaign||'';
  picker.disabled=locked||!!s||!list.length;
  const profile=list.find(c=>c.id===state.campaign);
+ el('setup').hidden=!profile?.needsSetup;
  el('bot').textContent=profile?'Bot Discord · '+profile.bot:'';
 
  el('phase').textContent=live?'● Enregistrement en cours':s?.phase||state.message||'Connexion à la régie…';el('phase').className=live?'live':'';
  const t=s?.seconds||0;el('clock').textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':');
- el('join').disabled=locked||!!s||!profile||!el('channel').value;if(state.channel)el('channel').value=state.channel;el('channel').disabled=locked||!!s;el('reload').disabled=locked||!!s||!profile;
+ el('join').disabled=locked||!!s||!profile||profile.needsSetup||!el('channel').value;if(state.channel)el('channel').value=state.channel;el('channel').disabled=locked||!!s;el('reload').disabled=locked||!!s||!profile||profile.needsSetup;
  el('start').disabled=locked||!s?.canStart;el('pause').disabled=locked||!live;el('stop').disabled=locked||closed;
  el('stop').textContent=s&&!t&&!live?'Quitter le salon':'Terminer et quitter';
  el('retry').hidden=s?.phase!=='Échec du traitement';el('retry').disabled=locked;
@@ -151,7 +153,7 @@ async function refresh(){
    if(loadedCampaign!==state.campaign){
      loadedCampaign=state.campaign;
      el('channel').replaceChildren();
-     if(loadedCampaign)void channels();
+     if(loadedCampaign&&!state.campaigns?.find(c=>c.id===loadedCampaign)?.needsSetup)void channels();
    }
    render();
  }catch{if(id===serial){state={message:'Régie déconnectée · état de capture inconnu'};render()}}

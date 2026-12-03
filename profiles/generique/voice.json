@@ -1,0 +1,16 @@
+{
+  "campaign": "generique",
+  "displayName": "Session générique",
+  "botName": "Le Témoin",
+  "tokenEnv": "RPG_DISCORD_TOKEN_GENERIC",
+  "consentMode": "discord",
+  "transcription": {
+    "model": "faster-whisper-small",
+    "device": "cuda"
+  },
+  "chronicle": {
+    "model": "qwen2.5:3b",
+    "port": 11434,
+    "voiceFile": "voix.md"
+  }
+}

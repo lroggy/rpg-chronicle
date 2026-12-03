@@ -300,6 +300,7 @@ test('régie locale : accueil hors vocal, origine des commandes et périmètre d
     const { origin, server } = await dashboard(false);
     try {
       assert.match(await (await fetch(origin)).text(), /Régie vocale/);
+      await fetch(origin+'/action?command=select&campaign=essai',{method:'POST',headers:{origin}});
       const state = await (await fetch(origin + '/state')).json();
       assert.equal(state.message, 'Hors du vocal');
       assert.equal(state.session, undefined);
@@ -352,7 +353,7 @@ test('la régie commune sélectionne la campagne et refuse une commande issue d�
     const post=(command,campaign)=>fetch(origin+'/action?'+new URLSearchParams({command,campaign}),{method:'POST',headers:{origin}});
     try{
       assert.equal((await state()).campaign,'');
-      assert.deepEqual((await state()).campaigns.map(p=>p.id),['aurore','nuit']);
+      assert.deepEqual((await state()).campaigns.map(p=>p.id),['aurore','nuit','generique']);
       assert.equal((await post('select','nuit')).status,200);
       assert.equal((await state()).campaign,'nuit');
       assert.equal((await post('select','inconnue')).status,409);
@@ -550,4 +551,21 @@ test('dialogue lisible : regroupe les fragments contigus et conserve les changem
     assert.deepEqual(dialogueBlocks(input),[part('a',0,1500,'Au bord du lac.'),...input.slice(2)]);
     assert.equal(input[0].text,'Au bord');
   `]);
+});
+
+test('une installation neuve ouvre la régie avec Le Témoin sans identifiants Discord', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import {dashboard} from './dist/voice/dashboard.js';
+    process.chdir(process.argv[1]);
+    delete process.env.RPG_DISCORD_TOKEN_GENERIC;
+    const {origin,server}=await dashboard(false);
+    try {
+      const state=await(await fetch(origin+'/state')).json();
+      assert.equal(state.campaign,'generique');
+      assert.deepEqual(state.campaigns,[{id:'generique',title:'Session générique',bot:'Le Témoin',needsSetup:true}]);
+      const channels=await fetch(origin+'/channels?campaign=generique');
+      assert.match((await channels.json()).error,/Configurer le bot/);
+    } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
 });

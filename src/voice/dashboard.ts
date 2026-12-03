@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { sessionList, sessionSummary, transcript } from './summary.js';
@@ -10,9 +11,9 @@ import { addCampaignTerm } from './lexicon.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
 
-function campaignProfile(path: string) {
+function campaignProfile(path: string, builtin = false) {
   const config = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
-  if (!config.applicationId || !config.tokenEnv || !config.campaign || config.enabled === false) return;
+  if ((!builtin && !config.applicationId) || !config.tokenEnv || !config.campaign || config.enabled === false) return;
   const title = String(config.displayName ?? config.campaign.replace(/(^|-)([a-z])/g,
     (_: string, separator: string, letter: string) => (separator ? ' ' : '') + letter.toUpperCase()));
   return { path, config, title, allowed: new Set<string>([config.channelId, ...(config.channelIds ?? [])]) };
@@ -29,8 +30,15 @@ export async function dashboard(open = true) {
       if (profile) profiles.set(profile.config.campaign, profile);
     } catch { console.error('Configuration illisible :', file); }
   }
+  if (!profiles.has('generique')) {
+    const builtin = campaignProfile(fileURLToPath(new URL('../../profiles/generique/voice.json', import.meta.url)), true);
+    if (builtin) profiles.set('generique', builtin);
+  }
   const campaigns = [...profiles.values()].map(({ config, title }) => ({
     id: config.campaign, title, bot: String(config.botName ?? config.applicationId),
+    needsSetup: config.campaign === 'generique' && (
+      ![config.applicationId, config.guildId, config.channelId, config.operatorId].every(id => /^\d{17,20}$/.test(id ?? '')) ||
+      !process.env[config.tokenEnv]),
   }));
   let selected = campaigns.length === 1 ? campaigns[0].id : '';
   const html = readFileSync(new URL('../../ui/voice.html', import.meta.url));
@@ -96,6 +104,7 @@ export async function dashboard(open = true) {
         if (!profile || (url.searchParams.has('campaign') && url.searchParams.get('campaign') !== selected)) {
           throw new Error('Choisis la campagne');
         }
+        if (campaigns.find(c => c.id === selected)?.needsSetup) throw new Error('Configurer le bot du Témoin.');
         const { config, allowed } = profile;
         const token = process.env[config.tokenEnv];
         if (!token) throw new Error('Token Discord absent');

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { applyCorrections, type Segment } from './review.js';
 type Evidence = { kind: string; fact: string; sources: number[] };
@@ -37,7 +38,9 @@ export async function chronicle(configPath: string, session: string) {
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign) || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(session))
     throw new Error('Session ou campagne invalide');
   const dir = resolve(realpathSync('data'), campaign, session);
-  const profileDir = resolve(realpathSync('local/campaigns'), campaign);
+  const profileDir = campaign === 'generique'
+    ? fileURLToPath(new URL('../../profiles/generique/', import.meta.url)).replace(/[\\/]$/, '')
+    : resolve(realpathSync('local/campaigns'), campaign);
   if (realpathSync(dir) !== dir || realpathSync(profileDir) !== profileDir) throw new Error('Dossier indirect');
   const port = options?.port ?? 11434;
   const model = options?.model;
@@ -95,14 +98,15 @@ export async function chronicle(configPath: string, session: string) {
       sections.push(await chat(voice + '\nRédige un bref passage de chronique en français, fondé exclusivement sur les faits fournis. Le profil, ses exemples et les instructions de style ne sont pas des événements. Garde les graphies exactes. Écris directement le récit pour la compagnie. Fais entendre le regard du conteur dans le choix du détail final ou le rythme, avec retenue. Ne signe pas, ne présente pas le travail de rédaction. Aucune invention, aucun nouveau dialogue, aucun commentaire technique.', { faits: played.slice(i, i + 8) }));
     }
   } else {
-    sections.push(await chat(voice + '\nAucun événement de jeu établi. Écris UNE remarque de répétition musicale en français, à la première personne, deux phrases maximum. Reconnais sobrement que la compagnie n’a encore livré aucune aventure à chanter dans cet extrait. Aucun nom de personnage, lieu, événement ou citation inventé.', { contexte: 'Essai de narration, aucun événement de jeu établi.' }));
+    const empty = campaign === 'generique' ? 'Aucun événement de jeu établi. Signale brièvement en français que le matériau fourni ne permet pas de raconter une scène jouée. Aucun détail inventé.' : 'Aucun événement de jeu établi. Écris UNE remarque de répétition musicale en français, à la première personne, deux phrases maximum. Reconnais sobrement que la compagnie n’a encore livré aucune aventure à chanter dans cet extrait. Aucun nom de personnage, lieu, événement ou citation inventé.';
+    sections.push(await chat(voice + '\n' + empty, { contexte: 'Essai de narration, aucun événement de jeu établi.' }));
   }
   const output = {
     statut: 'brouillon privé à relire', model, campagne: campaign, session, faits: facts,
     segments: segments.map(({ id, speakerId, startMs, endMs }) => ({ id, speakerId, startMs, endMs })),
     exclureLocuteurs: omit, chronique: sections.join('\n\n'),
   };
-  const draft = '# ' + (played.length ? 'Chronique de session' : 'Note du barde — hors aventure') +
+  const draft = '# ' + (played.length ? 'Chronique de session' : campaign === 'generique' ? 'Note de session — hors aventure' : 'Note du barde — hors aventure') +
     '\n\n*Brouillon privé à relire par le MJ.*\n\n' + output.chronique + '\n';
   for (const [name, content] of [['chronicle.json', JSON.stringify(output, null, 2)], ['chronicle.md', draft]]) {
     const temp = join(dir, randomUUID() + '.tmp');
