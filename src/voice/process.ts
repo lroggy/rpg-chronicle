@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { captureState, readJournal } from './journal.js';
+import { writeDialogue } from './dialogue.js';
 import { exportSession } from './export.js';
 
 function run(program: string, args: string[], progress?: (stage: string) => void) {
@@ -19,12 +19,6 @@ function run(program: string, args: string[], progress?: (stage: string) => void
 export function processInBackground(config: string, session: string, progress?: (stage: string) => void, recover = false) {
   const cli = fileURLToPath(new URL('./cli.js', import.meta.url));
   return run(process.execPath, [cli, recover ? 'recover' : 'process', config, session], progress);
-}
-
-function timestamp(ms: number) {
-  const hours = Math.floor(ms / 3600000);
-  return [hours, Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60]
-    .map(value => String(value).padStart(2, '0')).join(':') + '.' + String(ms % 1000).padStart(3, '0');
 }
 
 export async function processSession(config: string, id: string, recover = false) {
@@ -46,16 +40,6 @@ export async function processSession(config: string, id: string, recover = false
   const python = resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   await run(python, ['transcription/transcribe.py', config, id]);
   process.send?.('Écriture du dialogue');
-  const names = new Map(events.filter(e => e.type === 'locuteur').map(e => [e.id, e.nom]));
-  const { segments }: { segments: { startMs: number; endMs: number; speakerId: string; text: string }[] } =
-    JSON.parse(readFileSync(join(dir, 'transcript.json'), 'utf8'));
-  const lines = segments.map(s => {
-    const name = names.get(s.speakerId);
-    const label = name ? `${name} (${s.speakerId})` : s.speakerId;
-    return `[${timestamp(s.startMs)} – ${timestamp(s.endMs)}] ${label} : ${s.text}`;
-  });
-  const temporary = join(dir, randomUUID() + '.tmp');
-  writeFileSync(temporary, (lines.join('\n') || 'Aucune parole détectée.') + '\n');
-  renameSync(temporary, join(dir, 'transcript.txt'));
+  writeDialogue(dir);
   return true;
 }

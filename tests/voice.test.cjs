@@ -519,3 +519,16 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
     assert.throws(()=>saveCorrection('essai',id,change),/transcription a changé/);
   `,directory()]);
 });
+
+test('dialogue lisible : regroupe les fragments contigus et conserve les changements de voix', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import {dialogueBlocks} from './dist/voice/dialogue.js';
+    const part=(speakerId,startMs,endMs,text)=>({speakerId,startMs,endMs,text});
+    const input=[part('a',0,1000,'Au bord'),part('a',1020,1500,'du lac.'),
+      part('a',1510,2000,'Un appel'),part('b',1900,2200,'Pardon'),
+      part('a',2210,2500,'répondit'),part('a',4000,4200,'Plus loin')];
+    assert.deepEqual(dialogueBlocks(input),[part('a',0,1500,'Au bord du lac.'),...input.slice(2)]);
+    assert.equal(input[0].text,'Au bord');
+  `]);
+});

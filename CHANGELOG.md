@@ -25,3 +25,5 @@
 - Récupération et transcription depuis la régie des prises interrompues dont le processus de capture est arrêté.
 
 - Relecture locale des répliques avec extraits audio par locuteur, corrections réversibles et prise en compte dans la chronique.
+
+- Regroupement des fragments contigus d’un même locuteur dans le dialogue lisible.
