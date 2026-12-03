@@ -13,7 +13,7 @@ function file(directory: string, name: string) {
   return path;
 }
 
-function source(campaign: string, id: string) {
+export function transcriptSource(campaign: string, id: string) {
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign) || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
     throw new Error('Campagne ou session invalide');
   }
@@ -41,8 +41,17 @@ export function applyCorrections(directory: string, segments: Segment[]) {
   return segments.map((segment, index) => ({ ...segment, text: corrections[key(segment, index)] ?? segment.text }));
 }
 
+export function transcriptRevision(directory: string, original: Segment[]) {
+  const segments = applyCorrections(directory, original);
+  return {
+    segments,
+    corrected: segments.filter((s, i) => original[i].text !== s.text).length,
+    revision: createHash('sha256').update(JSON.stringify(segments)).digest('hex'),
+  };
+}
+
 export function review(campaign: string, id: string) {
-  const { directory, segments } = source(campaign, id);
+  const { directory, segments } = transcriptSource(campaign, id);
   const names = new Map(readJournal(readFileSync(file(directory, 'events.jsonl'), 'utf8'))
     .filter(e => e.type === 'locuteur').map(e => [e.id, e.nom]));
   return applyCorrections(directory, segments).map((segment, index) => ({
@@ -52,7 +61,7 @@ export function review(campaign: string, id: string) {
 }
 
 export function saveCorrection(campaign: string, id: string, change: { index: number; key: string; previous: string; text: string }) {
-  const { directory, segments } = source(campaign, id);
+  const { directory, segments } = transcriptSource(campaign, id);
   const segment = Number.isInteger(change.index) ? segments[change.index] : undefined;
   if (!segment || key(segment, change.index) !== change.key) throw new Error('La transcription a changé. Recharge la page.');
   if (typeof change.text !== 'string' || !change.text.trim() || change.text.length > 4000) throw new Error('Réplique invalide');
@@ -73,7 +82,7 @@ export function saveCorrection(campaign: string, id: string, change: { index: nu
 }
 
 export async function audioExcerpt(campaign: string, id: string, index: number) {
-  const { directory, segments } = source(campaign, id);
+  const { directory, segments } = transcriptSource(campaign, id);
   const segment = Number.isInteger(index) && index >= 0 ? segments[index] : undefined;
   if (!segment || !/^\d{17,20}$/.test(segment.speakerId) ||
       !Number.isSafeInteger(segment.startMs) || !Number.isSafeInteger(segment.endMs) ||

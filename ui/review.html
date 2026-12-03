@@ -145,6 +145,13 @@ el('lexicon').onsubmit=async event=>{
 };
 el('previous').onclick=()=>{page--;list()};
 el('next').onclick=()=>{page++;list()};
-request('/review-data').then(items=>{segments=items;list()}).catch(error=>{el('error').textContent=error.message;list()});
+request('/review-data').then(items=>{
+  segments=items;
+  const parameter=query.get('index');
+  const index=parameter===null?-1:Number(parameter);
+  if(Number.isInteger(index)&&index>=0&&segments[index]){
+    page=Math.floor(index/pageSize);select(segments[index]);
+  }else list();
+}).catch(error=>{el('error').textContent=error.message;list()});
 </script>
 </body></html>

@@ -8,6 +8,8 @@ import { processInBackground } from './process.js';
 import { audioExcerpt, review, saveCorrection } from './review.js';
 import { addCampaignTerm } from './lexicon.js';
 import { genericProfilePath, readVoiceConfig } from './config.js';
+import { chronicle } from './chronicle.js';
+import { readReports, saveReport } from './reports.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
 
@@ -43,6 +45,8 @@ export async function dashboard(open = true) {
   let selected = campaigns.length === 1 ? campaigns[0].id : '';
   const html = readFileSync(new URL('../../ui/voice.html', import.meta.url));
   const reviewHtml = readFileSync(new URL('../../ui/review.html', import.meta.url));
+  const reportsHtml = readFileSync(new URL('../../ui/reports.html', import.meta.url));
+  let reportJob: { campaign: string; id: string; progress: string; running: boolean } | undefined;
   let session: VoiceControls | undefined;
   let job: { id: string; progress: string } | undefined;
   let message = 'Hors du vocal';
@@ -59,8 +63,8 @@ export async function dashboard(open = true) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
       return;
     }
-    if (req.method === 'GET' && url.pathname === '/review') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(reviewHtml);
+    if (req.method === 'GET' && ['/review','/reports'].includes(url.pathname)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(url.pathname === '/review' ? reviewHtml : reportsHtml);
       return;
     }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -68,7 +72,36 @@ export async function dashboard(open = true) {
     try {
       const profile = profiles.get(selected);
       if (req.method === 'GET' && url.pathname === '/state') {
-        json({ campaigns, campaign: selected, channel, message, busy: busy || !!job, job, session: session?.snapshot() });
+        json({ campaigns, campaign: selected, channel, message, busy: busy || !!job || !!reportJob?.running, job, session: session?.snapshot() });
+      } else if (['/reports-data','/reports-generate','/reports-save'].includes(url.pathname)) {
+        const campaign = url.searchParams.get('campaign') ?? '';
+        const id = url.searchParams.get('id') ?? '';
+        const target = profiles.get(campaign);
+        if (!target) throw new Error('Campagne indisponible');
+        const ownJob = reportJob?.campaign === campaign && reportJob.id === id ? reportJob : undefined;
+        if (req.method === 'GET' && url.pathname === '/reports-data') {
+          json({ ...readReports(campaign,id), job: ownJob, busy: !!session || !!job || !!reportJob?.running });
+        } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/reports-generate') {
+          if (busy || job || session || reportJob?.running) throw new Error('Une session ou un traitement est en cours.');
+          readReports(campaign,id);
+          const task = { campaign, id, progress: 'Démarrage de la génération', running: true };
+          reportJob = task;
+          void chronicle(target.path,id,progress => { task.progress = progress; })
+            .then(() => { task.progress = 'Brouillons générés'; })
+            .catch(error => { task.progress = error instanceof Error ? error.message : 'Échec de la génération.'; })
+            .finally(() => { task.running = false; });
+          json({ ok: true });
+        } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/reports-save') {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += chunk.length;
+            if (size > 850000) throw new Error('Compte-rendu trop long.');
+            chunks.push(chunk);
+          }
+          if (reportJob?.running && reportJob.campaign === campaign && reportJob.id === id) throw new Error('La génération est en cours.');
+          json(saveReport(campaign,id,JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+        } else res.writeHead(404).end();
       } else if (['/review-data', '/review-audio', '/review-save', '/review-lexicon'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';
         const id = url.searchParams.get('id') ?? '';
@@ -112,7 +145,7 @@ export async function dashboard(open = true) {
         json(channels.filter(c => allowed.has(c.id) && c.type === ChannelType.GuildVoice)
           .map(c => ({ id: c.id, name: c.name })));
       } else if (req.method === 'POST' && url.pathname === '/action' && req.headers.origin === origin) {
-        if (busy || job) throw new Error('Commande en cours');
+        if (busy || job || reportJob?.running) throw new Error('Commande en cours');
         busy = true;
         try {
           const command = url.searchParams.get('command') ?? '';

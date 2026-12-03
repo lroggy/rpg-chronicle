@@ -585,3 +585,61 @@ test('Nilo lit son identifiant et sa référence de jeton dans le profil public'
     assert.equal(channelId,'10000000000000001');
   `,directory()]);
 });
+
+test('la régie génère depuis un transcript brut puis valide les documents séparément', () => {
+  run(['--input-type=module','-e', `
+    import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+    import assert from 'node:assert/strict';
+    import {dashboard} from './dist/voice/dashboard.js';
+    import {review,saveCorrection} from './dist/voice/review.js';
+    process.chdir(process.argv[1]);
+    const id='00000000-0000-4000-8000-000000000004', dir='data/generique/'+id;
+    const speakerId='10000000000000001';
+    mkdirSync(dir,{recursive:true});
+    writeFileSync(dir+'/transcript.json',JSON.stringify({campaign:'generique',sessionId:id,speakers:[speakerId],
+      segments:[{speakerId,startMs:1000,endMs:2000,text:'Aurore ferme la porte.'}]}));
+    writeFileSync(dir+'/events.jsonl',JSON.stringify({type:'locuteur',id:speakerId,nom:'Joueur A'}));
+    const {origin,server}=await dashboard(false);
+    const originalFetch=globalThis.fetch;
+    const query='?campaign=generique&id='+id;
+    const data=async()=>await (await originalFetch(origin+'/reports-data'+query)).json();
+    const post=(route,input,source=origin)=>originalFetch(origin+route+query,{method:'POST',
+      headers:{origin:source,'Content-Type':'application/json'},body:JSON.stringify(input)});
+    let textSent;
+    globalThis.fetch=async (url,options)=>{
+      if(url.endsWith('/show'))return Response.json({});
+      const messages=JSON.parse(options.body).messages;
+      const payload=JSON.parse(messages[1].content);
+      if(payload.segments){
+        textSent=payload.segments[0].texte;
+        return Response.json({message:{content:JSON.stringify({faits:[{kind:'événement',fact:textSent,sources:[1]}]})}});
+      }
+      assert.match(messages[0].content,/Nilo/);
+      return Response.json({message:{content:payload.faits[0].fact}});
+    };
+    try {
+      assert.match(await (await originalFetch(origin+'/reports'+query)).text(),/Compte-rendu factuel/);
+      assert.equal((await data()).report,null);
+      assert.equal((await post('/reports-generate',{},'http://example.test')).status,404);
+      assert.equal((await post('/reports-generate',{})).status,200);
+      const initial=(await data()).report;
+      assert.equal(initial.corrections,0);assert.equal(initial.stale,false);
+      assert.equal(textSent,'Aurore ferme la porte.');
+      const validation={draftId:initial.draftId,version:initial.version,kind:'facts',text:'Fait relu',approve:true};
+      const updated=(await (await post('/reports-save',validation)).json()).report;
+      assert.ok(updated.docs.facts.approvedAt);
+      assert.equal(updated.docs.story.approvedAt,undefined);
+      assert.equal((await post('/reports-save',validation)).status,409);
+      const [first]=review('generique',id);
+      saveCorrection('generique',id,{index:0,key:first.key,previous:first.text,text:'Alve ferme la porte.'});
+      assert.equal((await data()).report.stale,true);
+      assert.equal((await post('/reports-save',{...validation,version:updated.version,kind:'story'})).status,409);
+      assert.equal((await post('/reports-generate',{})).status,200);
+      const regenerated=(await data()).report;
+      assert.equal(regenerated.corrections,1);assert.equal(regenerated.stale,false);
+      assert.equal(textSent,'Alve ferme la porte.');
+      assert.equal(regenerated.docs.facts.approvedAt,undefined);
+      assert.equal(JSON.parse(readFileSync(dir+'/'+updated.name,'utf8')).facts.text,'Fait relu');
+    } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
+});

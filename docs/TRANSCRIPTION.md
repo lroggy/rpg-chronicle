@@ -75,3 +75,9 @@ Dans le dialogue lisible, les fragments rapprochés d’un même locuteur sont r
 ### Réutiliser une graphie pour les séances suivantes
 
 Dans **Relire et corriger**, sélectionne une réplique puis clique sur **Ajouter au lexique de la campagne**. Tu peux sélectionner le nom dans le champ de correction avant d’ouvrir le formulaire pour préremplir sa graphie officielle. Indique, si nécessaire, la variante que le modèle écrit à tort. La graphie sert d’indice à Faster-Whisper. La variante est remplacée par la graphie officielle lors des prochaines transcriptions de cette campagne. Le bouton **Enregistrer la correction** continue de servir à corriger la séance déjà transcrite.
+
+## Générer et valider depuis la régie
+
+Dans le bilan d’une séance transcrite, ouvrir **Comptes-rendus** et cliquer sur **Générer les brouillons**. Ollama doit être démarré localement. Un profil de campagne sans voix personnalisée utilise le conteur générique Nilo. La régie indique si la transcription contient des corrections enregistrées. Une séance brute peut servir de premier brouillon.
+
+Le compte-rendu factuel donne les références des répliques. Les liens ouvrent leur extrait dans la relecture. Le compte-rendu et la chronique peuvent être corrigés, enregistrés et validés indépendamment. Les validations restent locales. Après une modification de la transcription, les validations précédentes sont signalées comme anciennes et la régie exige une nouvelle génération avant de valider la version actuelle. Les textes enregistrés des générations précédentes restent dans les fichiers de relecture de la séance.

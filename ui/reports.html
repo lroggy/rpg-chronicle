@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comptes-rendus · RPG Chronicle</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#202e29;font:16px/1.5 system-ui,sans-serif}
+main{width:min(950px,100%);margin:4vh auto;padding:24px}header{border-bottom:2px solid #2f473a;margin-bottom:20px}
+h1,h2{font-family:Georgia,serif;font-weight:500;margin:0 0 12px}h1{font-size:38px}h2{font-size:25px}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+a{color:#264b3e}button,textarea{font:inherit;color:inherit;padding:8px 12px;border:1px solid #798479;border-radius:6px;background:white}
+button:not(:disabled){cursor:pointer}.primary{background:#264b3e;color:white}
+article{background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px;padding:20px;margin:18px 0}
+textarea{width:100%;min-height:220px;resize:vertical}small{color:#506158}#error,#stale{color:#9b2326}
+.sources{display:flex;flex-wrap:wrap;gap:4px 14px;padding-top:8px}
+</style>
+</head>
+<body><main>
+<header><small>RPG Chronicle · <span id="campaign"></span></small><h1>Comptes-rendus</h1></header>
+<div class="bar"><button id="generate" class="primary">Générer les brouillons</button><a id="review">Relire la transcription</a></div>
+<p id="status" role="status"></p><p id="error" role="alert"></p><p id="stale" hidden>La transcription a changé depuis cette génération. Régénère les brouillons avant de les valider.</p>
+<div id="documents" hidden>
+<article><h2><label for="facts">Compte-rendu factuel</label></h2>
+<textarea id="facts"></textarea><div class="bar"><button id="factsSave">Enregistrer</button><button id="factsApprove" class="primary">Valider le compte-rendu</button><small id="factsStatus"></small></div>
+<details><summary>Repères des répliques citées</summary><div id="sources" class="sources"></div></details></article>
+<article><h2><label for="story">Chronique</label></h2>
+<textarea id="story"></textarea><div class="bar"><button id="storySave">Enregistrer</button><button id="storyApprove" class="primary">Valider la chronique</button><small id="storyStatus"></small></div></article>
+</div>
+</main><script>
+const el=id=>document.getElementById(id);
+const query=new URLSearchParams(location.search);
+const kinds=['facts','story'];
+let data, pending=false, timer;
+el('campaign').textContent=query.get('campaign')||'';
+el('review').href='/review?'+query;
+async function api(route, input){
+  const response=await fetch(route+'?'+query,input===undefined?{}:{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)
+  });
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Action indisponible');
+  return result;
+}
+function render(){
+  const report=data?.report;
+  const running=!!data?.job?.running;
+  el('generate').disabled=pending||!data||data.busy;
+  el('generate').textContent=report?'Régénérer les brouillons':'Générer les brouillons';
+  el('documents').hidden=!report;
+  el('stale').hidden=!report?.stale;
+  el('sources').parentElement.hidden=!!report?.stale;
+  const corrections=report?.corrections??data?.corrections??0;
+  const source=corrections===0?'Transcription sans correction enregistrée':corrections+' réplique(s) corrigée(s)';
+  el('status').textContent=(data?.job?.progress || (data?.busy?'Une session ou un traitement est en cours.':''))+
+    (data?' '+source+'.':'');
+  if(!report)return;
+  for(const kind of kinds){
+    const doc=report.docs[kind];
+    el(kind).disabled=pending||running;
+    el(kind+'Save').disabled=pending||running;
+    el(kind+'Approve').disabled=pending||running||report.stale;
+    el(kind+'Status').textContent=el(kind).value!==doc.text?'Modifications à enregistrer':
+      doc.approvedAt?(report.stale?'Validation antérieure':'Validé · '+new Date(doc.approvedAt).toLocaleString('fr-FR')):'Brouillon';
+  }
+}
+function install(next, force=false){
+  const changed=next.report?.draftId!==data?.report?.draftId;
+  data=next;
+  if((changed||force)&&data.report){
+    for(const kind of kinds)el(kind).value=data.report.docs[kind].text;
+    const cited=new Set([...data.report.docs.facts.text.matchAll(/\[répliques ([\d, ]+)\]/g)].flatMap(m=>m[1].split(',').map(Number)));
+    el('sources').replaceChildren(...data.report.sources.filter(s=>cited.has(s.id)).map(s=>{
+      const params=new URLSearchParams(query), link=document.createElement('a');
+      params.set('index',s.id-1);
+      link.href='/review?'+params;
+      link.textContent='#'+s.id+' · '+new Date(s.startMs).toISOString().slice(11,19);
+      return link;
+    }));
+  }
+  render();
+}
+async function refresh(force=false){
+  clearTimeout(timer);
+  try{
+    install(await api('/reports-data'),force);
+    if(data.busy)timer=setTimeout(()=>void refresh(),1200);
+  }catch(error){el('error').textContent=error.message}
+}
+el('generate').onclick=async()=>{
+  if(pending)return;
+  if(data.report&&!confirm('Créer deux nouveaux brouillons ? Les textes déjà enregistrés resteront sur le PC. Vérifie que tes retouches sont enregistrées.'))return;
+  pending=true;el('error').textContent='';render();
+  try{await api('/reports-generate',{});await refresh()}
+  catch(error){el('error').textContent=error.message}
+  finally{pending=false;render()}
+};
+async function save(kind,approve){
+  if(pending)return;
+  pending=true;el('error').textContent='';render();
+  try{
+    const {draftId,version}=data.report;
+    const next=await api('/reports-save',{draftId,version,kind,text:el(kind).value,approve});
+    el(kind).value=next.report.docs[kind].text;
+    install({...data,...next});
+  }catch(error){el('error').textContent=error.message}
+  finally{pending=false;render()}
+}
+for(const kind of kinds){
+  el(kind).oninput=render;
+  el(kind+'Save').onclick=()=>save(kind,false);
+  el(kind+'Approve').onclick=()=>save(kind,true);
+}
+render();refresh(true);
+</script></body></html>
