@@ -8,6 +8,13 @@ Le schéma de configuration couvre identité et activation, application et réf�
 
 Chaque campagne a une racine privée et sa propre base SQLite pour sessions, consentements, états et mémoire joueurs. Le stockage privé MJ est distinct, sous des accès système séparés ou équivalents, hors du processus des bots joueurs. Les entrées non relues sont elles-mêmes privées. Les processus enfants protègent contre les pannes. Les accès au système de fichiers et le périmètre des services déterminent la protection des données. Tester ces frontières explicitement.
 
+### Arborescence locale actuelle
+
+`local/campaigns/<campagne>/` regroupe le profil vocal, les textes autorisés pour la chronique et les notes de préparation de la même campagne. Les notes confidentielles et leurs archives se trouvent dans `local/campaigns/<campagne>/mj/`. Le générateur de chronique charge uniquement le fichier de voix configuré directement à la racine du profil. Il refuse les chemins imbriqués et indirects. Le sous-dossier `mj/` reste hors des entrées du bot et des livrables joueurs.
+
+L’ensemble de `local/` est exclu de Git. Cette disposition fournit une séparation dans le chargement actuel. L’isolation par droits système mentionnée plus haut reste à mettre en place si un service MJ est ajouté. Les captures et sorties de traitement se trouvent sous `data/<campagne>/`.
+
+
 ## Capture
 
 L'adaptateur Discord reçoit des paquets Opus par utilisateur consenti. Écrire des fragments bornés, décodables avec leurs métadonnées et finalisés progressivement. Garder un journal de session avec une origine UTC pour l'audit et une horloge monotone pour les décalages. Vérifier si l'adaptateur expose des temps RTP utilisables. À défaut, mesurer les limites d'une timeline basée sur l'arrivée et enregistrer les lacunes. À la reconnexion, ouvrir une nouvelle époque de transport reliée à la même session. Après crash, récupérer les fragments terminés et signaler les intervalles incomplets. FFmpeg intervient hors capture pour lire et vérifier les pistes.

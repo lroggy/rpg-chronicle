@@ -66,7 +66,7 @@ Pour une longue session, le moteur travaille par scènes ou fenêtres horodatée
 | Document du profil de Merigall | Contenu et usage |
 |---|---|
 | `merigall-voix.md` | Personnalité permanente, style, comportement et motivations que le narrateur peut exprimer devant les joueurs. |
-| `secrets-mj.md` | Vérités cachées, objectifs confidentiels et notes de préparation. Seul l’espace privé du MJ peut les consulter. |
+| `mj/secrets-mj.md` | Vérités cachées, objectifs confidentiels et notes de préparation. Seul l’espace privé du MJ peut les consulter. |
 | `memoire-campagne.md` | Événements vécus, découvertes et révélations autorisées, avec une référence à la session correspondante. |
 
 Ces noms illustrent la configuration de la campagne. Chaque autre bot choisit ses propres fichiers. Le MJ peut sélectionner une information devenue publique, rédiger ce que les personnages ont effectivement appris, puis approuver son ajout à la mémoire joueurs. Le bot chargé de répondre aux joueurs reçoit uniquement les informations autorisées. Cette restriction s’applique aussi à la recherche des sources, aux titres affichés et aux citations.
