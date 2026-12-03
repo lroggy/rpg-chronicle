@@ -29,3 +29,5 @@
 - Regroupement des fragments contigus d’un même locuteur dans le dialogue lisible.
 
 - Ajout des graphies et variantes mal transcrites au lexique local de la campagne depuis la page de relecture.
+
+- Lanceur Windows unique pour toutes les campagnes. Retrait du démarrage par profil et de l’ancien programme de vérification du socle.

@@ -2,7 +2,7 @@
 
 Application auto-hébergée pour enregistrer, transcrire et raconter des sessions de jeu de rôle sur Discord. Chaque campagne utilise son propre bot et ses propres données. Les traitements IA sont locaux. Les comptes-rendus approuvés peuvent être publiés dans Notion.
 
-Ce dépôt contient le socle de développement. Le binaire de vérification affiche le nom et la version du projet. Le prototype vocal enregistre des pistes Opus individuelles et les exporte en WAV. La validation DAVE en salon Discord reste à effectuer. Voir le [guide du prototype](docs/VOICE_TEST.md).
+La capture multipiste sous DAVE a été vérifiée sous Windows. La régie permet de piloter la prise, puis de consulter et corriger la transcription. Voir le [guide de la régie](docs/VOICE_TEST.md).
 
 ## Démarrage
 
@@ -13,12 +13,11 @@ corepack yarn install --immutable
 corepack yarn lint
 corepack yarn build
 corepack yarn test
-node dist/index.js
 ```
 
 [Installation Windows](docs/WINDOWS_SETUP.md) · [Roadmap](ROADMAP.md) · [Cahier des charges](docs/PROJECT.md) · [Architecture](docs/ARCHITECTURE.md) · [Décisions](docs/DECISIONS.md) · [Changelog](CHANGELOG.md)
 
-Les futures configurations réelles iront dans local/, les secrets dans .env ou un magasin local, les données dans data/. Le dépôt est public. Utiliser uniquement des exemples fictifs.
+Les configurations de campagne se trouvent dans local/, les secrets dans .env ou un magasin local, les données dans data/. Le dépôt est public. Utiliser uniquement des exemples fictifs.
 
 La [transcription française locale](docs/TRANSCRIPTION.md) convertit les WAV en segments horodatés et attribués aux locuteurs.
 

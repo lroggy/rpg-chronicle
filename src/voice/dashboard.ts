@@ -18,9 +18,9 @@ function campaignProfile(path: string) {
   return { path, config, title, allowed: new Set<string>([config.channelId, ...(config.channelIds ?? [])]) };
 }
 
-export async function dashboard(path?: string, open = true) {
+export async function dashboard(open = true) {
   const root = 'local/campaigns';
-  const paths = path ? [path] : existsSync(root) ? readdirSync(root, { withFileTypes: true })
+  const paths = existsSync(root) ? readdirSync(root, { withFileTypes: true })
     .filter(entry => entry.isDirectory()).map(entry => join(root, entry.name, 'voice.json')).filter(existsSync) : [];
   const profiles = new Map<string, NonNullable<ReturnType<typeof campaignProfile>>>();
   for (const file of paths) {
@@ -112,7 +112,7 @@ export async function dashboard(path?: string, open = true) {
             if (session || !campaign || !profiles.has(campaign)) throw new Error('Changement de campagne indisponible');
             selected = campaign;
             message = 'Hors du vocal';
-          } else if (!profile || (campaign !== selected && !(path && campaign === null))) {
+          } else if (!profile || campaign !== selected) {
             throw new Error('Vérifie la campagne sélectionnée');
           } else if (command === 'retry-session') {
             if (session) throw new Error('Une session est en cours');

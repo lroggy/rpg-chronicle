@@ -224,7 +224,7 @@ export async function record(path: string, selected?: string, onClose?: (message
         id: sessionId, progress: stopPending ? progress : undefined,
         phase: stopPending ? (retryAvailable ? 'Échec du traitement' : 'Traitement local') :
           session.recording ? 'Enregistrement' : available() ? 'En pause' : 'Connexion vocale',
-        ready: available(), canStart: !starting && canStart(), seconds: session.seconds,
+        canStart: !starting && canStart(), seconds: session.seconds,
         participants: [...session.members].map(id => {
           const track = session.received.get(id);
           return { id, included: !session.excluded.has(id), name: guild.voiceStates.cache.get(id)?.member?.displayName ?? 'Participant',
@@ -265,7 +265,7 @@ export async function record(path: string, selected?: string, onClose?: (message
           session.pause('pause manuelle');
           refresh();
           await announce(idle);
-        } else if (command === 'stop' || command === 'leave') {
+        } else if (command === 'stop') {
           stopPending = true;
           session.pause('fin demandée');
           refresh();

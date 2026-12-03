@@ -4,15 +4,15 @@
 
 Créer une application Discord dédiée, ajouter son bot au serveur de test et lui accorder Voir le salon, Se connecter et Envoyer des messages dans le chat du salon vocal. Les boutons utilisent ce chat. Activer le mode développeur de Discord pour copier les identifiants. Le responsable doit lui-même rejoindre le vocal. Utiliser un salon privé avec deux personnes et le bot de test comme seuls participants.
 
-Copier examples/voice.json dans local/campaigns/essai.json. Remplacer applicationId, guildId, channelId et operatorId par les ID de l'application, du serveur, du salon vocal et du compte responsable. Le champ campaign détermine le sous-dossier privé sous data/. Renseigner RPG_DISCORD_TOKEN_EXAMPLE dans .env à la racine du dépôt. Garder la valeur sur la machine.
+Copier examples/voice.json dans local/campaigns/essai/voice.json. Remplacer applicationId, guildId, channelId et operatorId par les ID de l'application, du serveur, du salon vocal et du compte responsable. Le champ campaign détermine le sous-dossier privé sous data/. Renseigner RPG_DISCORD_TOKEN_EXAMPLE dans .env à la racine du dépôt. Garder la valeur sur la machine.
 
 ```text
 corepack yarn install --immutable
 corepack yarn build
-corepack yarn voice record local/campaigns/essai.json
+corepack yarn voice panel
 ```
 
-Le bot rejoint le salon en pause et publie ses boutons. Chaque personne clique sur **Je consens**. Le responsable clique sur **Démarrer / reprendre**. Le bot vérifie la présence d'un code DAVE actif avant le démarrage et pendant la capture. Tout participant peut refuser et suspendre ainsi la prise. Une arrivée ou un départ ordinaire laisse les autres pistes en cours. En mode Discord la nouvelle voix devient enregistrable après son accord. Une reconnexion vocale demande de nouveaux accords. Le bouton **Terminer** clôt la session. En cas d'arrêt du processus, relancer le bot crée une nouvelle session.
+Dans la régie, sélectionner la campagne et le salon, puis cliquer sur **Rejoindre**. Le bot arrive en pause et publie ses boutons. Chaque personne clique sur **Je consens**. Le responsable clique sur **Démarrer / reprendre**. Le bot vérifie la présence d'un code DAVE actif avant le démarrage et pendant la capture. Tout participant peut refuser et suspendre ainsi la prise. Une arrivée ou un départ ordinaire laisse les autres pistes en cours. En mode Discord la nouvelle voix devient enregistrable après son accord. Une reconnexion vocale demande de nouveaux accords. Le bouton **Terminer** clôt la session. En cas d'arrêt du processus, relancer le bot crée une nouvelle session.
 
 ## Écouter et valider
 
@@ -44,13 +44,13 @@ Après Terminer, le traitement automatique et sa relance sont décrits dans le [
 
 ## Piloter une session depuis le PC
 
-Sous Windows, le raccourci de campagne ouvre la régie dans le navigateur par défaut. Pour lancer la même interface depuis le dépôt compilé :
+Sous Windows, **RPG-Chronicle.cmd** ouvre la régie dans le navigateur par défaut. Sous Linux, lancer la même interface depuis le dépôt compilé.
 
 ```powershell
-corepack yarn voice panel local/campaigns/<campagne>/voice.json
+corepack yarn voice panel
 ```
 
-Choisir le salon puis **Rejoindre**. Le bot arrive en pause. Le menu présente les salons vocaux autorisés sur le serveur et accessibles au bot. Le champ existant `channelId` désigne le premier salon autorisé. Pour en proposer d’autres, ajouter leurs identifiants dans le tableau facultatif `channelIds` de la configuration locale.
+Choisir la campagne et le salon puis **Rejoindre**. Le bot arrive en pause. Le menu présente les salons vocaux autorisés sur le serveur et accessibles au bot. Le champ existant `channelId` désigne le premier salon autorisé. Pour en proposer d’autres, ajouter leurs identifiants dans le tableau facultatif `channelIds` de la configuration locale.
 
 Quand le responsable est présent en vocal et que les accords sont réunis, cliquer sur **Enregistrer**. La durée exclut les pauses. Pour chaque personne présente, la régie montre les données audio reçues depuis le début de la prise, en Kio, et signale une activité récente. Les arrivées et les départs ordinaires laissent la prise active. **Terminer et quitter** ferme les pistes, libère le salon et lance la transcription si de l’audio a été reçu. Garder la fenêtre de lancement ouverte pendant le traitement. Fermer uniquement l’onglet laisse la régie fonctionner. Le lien affiché dans la fenêtre de lancement permet de le rouvrir.
 
@@ -58,7 +58,7 @@ Dans Discord, ouvrir le chat associé au salon vocal. Le panneau du bot affiche 
 
 ## Choisir une campagne et vérifier l’écoute
 
-Ouvrir **RPG-Chronicle.cmd** puis sélectionner la campagne et son salon. Le choix reste verrouillé pendant la session et son traitement. Les anciennes commandes avec un fichier de configuration ouvrent encore la régie de cette campagne.
+Le choix de campagne reste verrouillé pendant la session et son traitement.
 
 Observer le bot depuis un second client Discord. À son arrivée en pause, le casque doit être barré. Démarrer une prise, vérifier que le casque redevient actif et que le compteur audio avance. Faire une pause, reprendre puis retirer un accord. Le casque doit se barrer à chacune des pauses et le compteur doit rester immobile. Le micro du bot reste coupé pendant la prise.
 

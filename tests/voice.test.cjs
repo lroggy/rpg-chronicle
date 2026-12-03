@@ -291,18 +291,24 @@ test('régie locale : accueil hors vocal, origine des commandes et périmètre d
   run(['--input-type=module', '-e', `
     import { dashboard } from './dist/voice/dashboard.js';
     import assert from 'node:assert/strict';
-    const { origin, server } = await dashboard('examples/voice.json', false);
+    const { mkdirSync, copyFileSync }=await import('node:fs');
+    const {resolve}=await import('node:path');
+    const config=resolve('examples/voice.json');
+    process.chdir(process.argv[1]);
+    mkdirSync('local/campaigns/essai',{recursive:true});
+    copyFileSync(config,'local/campaigns/essai/voice.json');
+    const { origin, server } = await dashboard(false);
     try {
       assert.match(await (await fetch(origin)).text(), /Régie vocale/);
       const state = await (await fetch(origin + '/state')).json();
       assert.equal(state.message, 'Hors du vocal');
       assert.equal(state.session, undefined);
-      const post = headers => fetch(origin + '/action?command=join&channel=non-autorise', { method:'POST', headers });
+      const post = headers => fetch(origin + '/action?command=join&campaign=essai&channel=non-autorise', { method:'POST', headers });
       assert.equal((await post({origin:'http://example.test'})).status, 404);
       assert.match((await (await post({origin})).json()).error, /Salon indisponible/);
       assert.equal((await (await fetch(origin + '/state')).json()).busy, false);
     } finally { server.close(); server.closeAllConnections(); }
-  `]);
+  `,directory()]);
 });
 
 test('la télémétrie compte uniquement les octets audio effectivement écrits', () => {
@@ -341,7 +347,7 @@ test('la régie commune sélectionne la campagne et refuse une commande issue d�
       mkdirSync(folder,{recursive:true});
       writeFileSync(folder+'/voice.json',JSON.stringify({campaign,applicationId:'123',tokenEnv:'TEST',botName:'Barde'}));
     }
-    const {origin,server}=await dashboard(undefined,false);
+    const {origin,server}=await dashboard(false);
     const state=async()=>await (await fetch(origin+'/state')).json();
     const post=(command,campaign)=>fetch(origin+'/action?'+new URLSearchParams({command,campaign}),{method:'POST',headers:{origin}});
     try{
@@ -485,7 +491,7 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
     const [first]=review('essai',id);
     assert.equal(first.speaker,'Joueur A');
     const change={index:0,key:first.key,previous:first.text,text:'Aurore a fermé la porte.'};
-    const {origin,server}=await dashboard(config,false);
+    const {origin,server}=await dashboard(false);
     const query='?campaign=essai&id='+id;
     try {
       assert.match(await (await fetch(origin+'/review'+query)).text(),/Relire la transcription/);

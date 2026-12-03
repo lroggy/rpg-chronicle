@@ -3,7 +3,6 @@ export interface VoiceControls {
     id: string;
     progress?: string;
     phase: string;
-    ready: boolean;
     canStart: boolean;
     seconds: number;
     participants: { id: string; included: boolean; name: string; bytes: number; active: boolean }[];
