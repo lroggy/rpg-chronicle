@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { sessionList, sessionSummary, transcript } from './summary.js';
 import { processInBackground } from './process.js';
+import { audioExcerpt, review, saveCorrection } from './review.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
 
@@ -32,6 +33,7 @@ export async function dashboard(path?: string, open = true) {
   }));
   let selected = campaigns.length === 1 ? campaigns[0].id : '';
   const html = readFileSync(new URL('../../ui/voice.html', import.meta.url));
+  const reviewHtml = readFileSync(new URL('../../ui/review.html', import.meta.url));
   let session: VoiceControls | undefined;
   let job: { id: string; progress: string } | undefined;
   let message = 'Hors du vocal';
@@ -48,12 +50,34 @@ export async function dashboard(path?: string, open = true) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
       return;
     }
+    if (req.method === 'GET' && url.pathname === '/review') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(reviewHtml);
+      return;
+    }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     const json = (value: unknown) => res.end(JSON.stringify(value));
     try {
       const profile = profiles.get(selected);
       if (req.method === 'GET' && url.pathname === '/state') {
         json({ campaigns, campaign: selected, channel, message, busy: busy || !!job, job, session: session?.snapshot() });
+      } else if (['/review-data', '/review-audio', '/review-save'].includes(url.pathname)) {
+        const campaign = url.searchParams.get('campaign') ?? '';
+        const id = url.searchParams.get('id') ?? '';
+        if (!profiles.has(campaign)) throw new Error('Campagne indisponible');
+        if (req.method === 'GET' && url.pathname === '/review-data') json(review(campaign, id));
+        else if (req.method === 'GET' && url.pathname === '/review-audio') {
+          const clip = await audioExcerpt(campaign, id, Number(url.searchParams.get('index') ?? NaN));
+          res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': clip.length }).end(clip);
+        } else if (req.method === 'POST' && url.pathname === '/review-save' && req.headers.origin === origin) {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += chunk.length;
+            if (size > 32000) throw new Error('Correction trop longue');
+            chunks.push(chunk);
+          }
+          json(saveCorrection(campaign, id, JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+        } else res.writeHead(404).end();
       } else if (req.method === 'GET' && ['/sessions','/summary','/transcript'].includes(url.pathname)) {
         if (!profile || url.searchParams.get('campaign') !== selected) throw new Error('Choisis la campagne');
         const id = url.searchParams.get('id') ?? '';

@@ -446,3 +446,76 @@ test('récupération après disparition du processus de capture avec deux pistes
     assert.equal(readFileSync(journal,'utf8'),original+'{"ms":');
   `,directory()]);
 });
+
+test('la relecture isole les corrections et la chronique reçoit le texte corrigé', () => {
+  run(['--input-type=module','-e', `
+    import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+    import assert from 'node:assert/strict';
+    import {review,saveCorrection,audioExcerpt} from './dist/voice/review.js';
+    import {chronicle} from './dist/voice/chronicle.js';
+    import {dashboard} from './dist/voice/dashboard.js';
+    process.chdir(process.argv[1]);
+    const id='00000000-0000-4000-8000-000000000003', dir='data/essai/'+id;
+    const speakerId='10000000000000001', other='10000000000000002';
+    const profile='local/campaigns/essai';
+    mkdirSync(dir,{recursive:true});
+    mkdirSync(profile,{recursive:true});
+    const input={campaign:'essai',sessionId:id,speakers:[speakerId,other],segments:[
+      {speakerId,startMs:500,endMs:600,text:'Haut Rore a fermé la porte.'},
+      {speakerId:other,startMs:500,endMs:600,text:'La porte est fermée.'}]};
+    const original=JSON.stringify(input);
+    writeFileSync(dir+'/transcript.json',original);
+    writeFileSync(dir+'/events.jsonl',JSON.stringify({type:'locuteur',id:speakerId,nom:'Joueur A'}));
+    writeFileSync(profile+'/voix.md','Un barde');
+    const config=profile+'/voice.json';
+    writeFileSync(config,JSON.stringify({campaign:'essai',applicationId:'fictif',tokenEnv:'TEST',chronicle:{model:'fictif',voiceFile:'voix.md'}}));
+    for(const [person, sample] of [[speakerId,1],[other,2]]){
+      const wav=Buffer.alloc(96044,sample);
+      wav.write('RIFF');wav.writeUInt32LE(96036,4);wav.write('WAVEfmt ',8);
+      wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);
+      wav.writeUInt32LE(48000,24);wav.writeUInt32LE(96000,28);
+      wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(96000,40);
+      wav[44+150*96]=sample+10;
+      writeFileSync(dir+'/'+person+'.wav',wav);
+    }
+    const clip=await audioExcerpt('essai',id,0);
+    assert.equal(clip.length,44+800*96);
+    assert.equal(clip[44],11);
+    assert.equal((await audioExcerpt('essai',id,1))[44],12);
+    const [first]=review('essai',id);
+    assert.equal(first.speaker,'Joueur A');
+    const change={index:0,key:first.key,previous:first.text,text:'Aurore a fermé la porte.'};
+    const {origin,server}=await dashboard(config,false);
+    const query='?campaign=essai&id='+id;
+    try {
+      assert.match(await (await fetch(origin+'/review'+query)).text(),/Relire la transcription/);
+      assert.equal((await (await fetch(origin+'/review-data'+query)).json())[0].speaker,'Joueur A');
+      const audio=await fetch(origin+'/review-audio'+query+'&index=0');
+      assert.equal((await audio.arrayBuffer()).byteLength,clip.length);
+      const save=(source)=>fetch(origin+'/review-save'+query,{method:'POST',headers:{origin:source},body:JSON.stringify(change)});
+      assert.equal((await save('http://example.test')).status,404);
+      assert.equal((await save(origin)).status,200);
+    } finally {server.close();server.closeAllConnections()}
+
+    assert.throws(()=>saveCorrection('essai',id,change),/déjà été modifiée/);
+    assert.throws(()=>saveCorrection('autre',id,change));
+    assert.equal(readFileSync(dir+'/transcript.json','utf8'),original);
+    assert.equal(review('essai',id)[0].original,first.text);
+    globalThis.fetch=async (url, options)=>{
+      if(url.endsWith('/show'))return Response.json({});
+      const payload=JSON.parse(JSON.parse(options.body).messages[1].content);
+      if(payload.segments){
+        assert.equal(payload.segments[0].texte,change.text);
+        return Response.json({message:{content:JSON.stringify({faits:[{kind:'événement',fact:change.text,sources:[1]}]})}});
+      }
+      return Response.json({message:{content:payload.faits[0].fact}});
+    };
+    await chronicle(config,id);
+    assert.match(readFileSync(dir+'/chronicle.md','utf8'),/Aurore a fermé la porte/);
+    saveCorrection('essai',id,{...change,previous:change.text,text:first.text});
+    assert.equal(review('essai',id)[0].text,first.text);
+    input.segments[0].text='Nouvelle transcription';
+    writeFileSync(dir+'/transcript.json',JSON.stringify(input));
+    assert.throws(()=>saveCorrection('essai',id,change),/transcription a changé/);
+  `,directory()]);
+});

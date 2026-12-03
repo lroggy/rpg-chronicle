@@ -63,3 +63,9 @@ Pour exclure un enregistrement de lecture externe, déposer chronicle-input.json
 Le premier passage traite les répliques par lots et associe chaque fait ou incertitude à des numéros de segments. Le second rédige un brouillon à partir des événements classés comme joués. Si le relevé ne contient aucun événement joué, le résultat est une note hors aventure. Le MJ retrouve le texte dans chronicle.md et le relevé avec ses références dans chronicle.json. Relire le classement, les noms et chaque affirmation avant de partager un extrait. Les sources vidéo mêlées au micro d’un joueur demandent une relecture manuelle. La génération est indépendante de la capture et de la transcription.
 
 Pour une répétition technique identifiée par le MJ, ajouter le champ sessionType avec la valeur technical-test dans chronicle-input.json. Ce mode classe toutes les répliques conservées hors jeu et génère une courte note de répétition.
+
+## Relire et corriger une réplique
+
+Dans la régie, choisir une séance transcrite et cliquer sur **Relire et corriger**. Sélectionner une réplique pour écouter le passage sur la piste du locuteur. Modifier le texte et enregistrer la correction. Le texte d’origine peut être consulté et rétabli. Les corrections restent propres à la séance dans `transcript-corrections.json`. La prochaine génération de chronique les applique directement, y compris lors d’une simple relance de la commande `voice chronicle`. L’export initial du transcript reste disponible depuis le bilan.
+
+Si une nouvelle transcription change le texte, la position ou les horodatages d’une réplique, la correction précédente ne lui est pas réattribuée automatiquement.

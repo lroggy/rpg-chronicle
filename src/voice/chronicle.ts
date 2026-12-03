@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
-type Segment = { speakerId: string; startMs: number; endMs: number; text: string };
+import { applyCorrections, type Segment } from './review.js';
 type Evidence = { kind: string; fact: string; sources: number[] };
 const kinds = ['événement', 'hypothèse', 'intention', 'règle', 'hors-jeu', 'incertain'];
 
@@ -50,7 +50,7 @@ export async function chronicle(configPath: string, session: string) {
   const rehearsal = filter.sessionType === 'technical-test';
   const omit: string[] = filter.excludeSpeakers ?? [];
   if (!Array.isArray(omit) || !omit.every(id => input.speakers.includes(id))) throw new Error('Locuteur exclu inconnu');
-  const segments = (input.segments as Segment[]).map((s, i) => ({ id: i + 1, ...s })).filter(s => !omit.includes(s.speakerId));
+  const segments = applyCorrections(dir, input.segments as Segment[]).map((s, i) => ({ id: i + 1, ...s })).filter(s => !omit.includes(s.speakerId));
   if (!segments.length) throw new Error('Aucune réplique à analyser');
   const info = await post(port, 'show', { model });
   if (info.remote_model || info.remote_host || /(?:-cloud|:cloud)$/.test(model)) throw new Error('Modèle distant exclu');

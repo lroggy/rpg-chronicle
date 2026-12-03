@@ -23,3 +23,5 @@ Régie vocale disponible. Recette en salon à confirmer sur deux clients Discord
 Essai accéléré du 3 décembre 2026 pour les sessions longues. Sur une horloge simulée de deux heures, 360 000 paquets Opus de 20 ms ont donné 691 200 000 octets PCM sur la piste principale. Une seconde voix rejoint à une heure puis repart. Faster-Whisper sur CUDA retrouve les marqueurs du début, du milieu et de la fin avec les deux identités attendues. La majorité de cette fixture est silencieuse. La tenue de la liaison Discord pendant une partie entière reste à mesurer en salon.
 
 Le bilan de fin de session est disponible dans la régie. Les deux anciennes prises transcrites de Knight servent de contrôle de compatibilité. La régie récupère les paquets complets après arrêt brutal du processus de capture. Une vérification en partie reste prévue.
+
+Un premier atelier de relecture permet d’écouter une réplique, de corriger son texte et de réutiliser la correction dans la chronique. L’ajout au lexique depuis la régie reste à faire.

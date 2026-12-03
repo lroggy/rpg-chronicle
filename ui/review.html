@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relecture · RPG Chronicle</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#202e29;font:16px/1.5 system-ui,sans-serif}
+main{width:min(920px,100%);margin:4vh auto;padding:24px}header{border-bottom:2px solid #2f473a;margin-bottom:20px}
+h1{font:500 38px Georgia,serif;margin:0 0 12px}h2{font:500 25px Georgia,serif;margin:0 0 12px}
+button,textarea{font:inherit;color:inherit;border:1px solid #798479;border-radius:6px;background:white;padding:8px 12px}
+button:not(:disabled){cursor:pointer}.primary{color:white;background:#264b3e}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+article{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px;margin:20px 0}
+textarea{width:100%;min-height:100px;display:block;margin:6px 0}audio{display:block;width:100%;margin:12px 0}
+ol{list-style:none;padding:0}li button{width:100%;text-align:left;margin:3px 0}
+li button[aria-current=true]{border:2px solid #264b3e;background:#e4ece4}small{color:#506158}#error{color:#9b2326}
+</style>
+</head>
+<body><main>
+<header><small>RPG Chronicle · <span id="campaign"></span></small><h1>Relire la transcription</h1></header>
+<p id="error" role="alert"></p>
+<article id="editor" hidden>
+<h2 id="selection"></h2>
+<audio id="audio" controls preload="none"></audio>
+<small id="audioError" role="status"></small>
+<label for="correction">Texte de la réplique</label>
+<textarea id="correction" maxlength="4000"></textarea>
+<div class="bar"><button id="save" class="primary">Enregistrer la correction</button><button id="reset">Rétablir le texte d’origine</button><span id="saved" role="status"></span></div>
+<details><summary>Texte d’origine</summary><p id="original"></p></details>
+</article>
+<nav class="bar" aria-label="Pages des répliques"><button id="previous">Précédent</button><span id="page"></span><button id="next">Suivant</button></nav>
+<ol id="segments"></ol>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const query=new URLSearchParams(location.search);
+const pageSize=35;
+let segments=[], page=0, selected, saving=false;
+el('campaign').textContent=query.get('campaign')||'';
+function timestamp(ms){
+  const total=Math.floor(ms/1000);
+  return [Math.floor(total/3600),Math.floor(total/60)%60,total%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+async function request(route,options){
+  const response=await fetch(route+'?'+query,options);
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Action indisponible');
+  return result;
+}
+function list(){
+  el('segments').replaceChildren(...segments.slice(page*pageSize,(page+1)*pageSize).map(item=>{
+    const row=document.createElement('li'), button=document.createElement('button');
+    const stamp=document.createElement('small'), text=document.createElement('div');
+    stamp.textContent=timestamp(item.startMs)+' · '+item.speaker+(item.text!==item.original?' · Corrigée':'');
+    text.textContent=item.text;
+    button.append(stamp,text);
+    button.setAttribute('aria-current',String(item===selected));
+    button.disabled=saving;
+    button.onclick=()=>select(item);
+    row.append(button);
+    return row;
+  }));
+  el('page').textContent=segments.length?'Page '+(page+1)+' sur '+Math.ceil(segments.length/pageSize):'Aucune réplique';
+  el('previous').disabled=saving||page===0;
+  el('next').disabled=saving||(page+1)*pageSize>=segments.length;
+}
+function select(item){
+  if(selected&&el('correction').value!==selected.text){
+    el('error').textContent='Enregistre ta correction ou rétablis le texte avant de changer de réplique.';
+    return;
+  }
+  selected=item;
+  el('error').textContent='';
+  el('saved').textContent='';
+  el('audioError').textContent='';
+  el('editor').hidden=false;
+  el('selection').textContent=timestamp(item.startMs)+' · '+item.speaker;
+  el('correction').value=item.text;
+  el('original').textContent=item.original;
+  const params=new URLSearchParams(query);
+  params.set('index',item.index);
+  el('audio').src='/review-audio?'+params;
+  list();
+}
+el('audio').onerror=()=>{el('audioError').textContent='Extrait audio indisponible pour cette réplique.'};
+el('reset').onclick=()=>{
+  el('correction').value=selected.original;
+  el('saved').textContent='Enregistre pour confirmer.';
+};
+el('save').onclick=async()=>{
+  if(saving||!selected)return;
+  saving=true;
+  el('save').disabled=el('reset').disabled=el('correction').disabled=true;
+  el('error').textContent=el('saved').textContent='';
+  list();
+  try{
+    const {index,key,text:previous}=selected;
+    const result=await request('/review-save',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({index,key,previous,text:el('correction').value})});
+    selected.text=result.text;
+    el('correction').value=result.text;
+    el('saved').textContent='Correction enregistrée.';
+  }catch(error){el('error').textContent=error.message}
+  finally{
+    saving=false;
+    el('save').disabled=el('reset').disabled=el('correction').disabled=false;
+    list();
+  }
+};
+el('previous').onclick=()=>{page--;list()};
+el('next').onclick=()=>{page++;list()};
+request('/review-data').then(items=>{segments=items;list()}).catch(error=>{el('error').textContent=error.message;list()});
+</script>
+</body></html>
