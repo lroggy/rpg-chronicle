@@ -81,7 +81,7 @@ export async function dashboard(path?: string, open = true) {
             channel = id;
           } else {
             if (!session) throw new Error('Rejoins d’abord un salon');
-            await session.action(command);
+            await session.action(command, url.searchParams.get('participant') ?? undefined);
           }
           json({ ok: true });
         } finally { busy = false; }

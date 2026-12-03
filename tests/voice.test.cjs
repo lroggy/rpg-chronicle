@@ -194,6 +194,7 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     import * as discord from 'discord.js';
     import * as voice from '@discordjs/voice';
     const id = '10000000000000001', bot = '10000000000000002';
+    const newcomer='10000000000000003';
     const messages = [];
     const guild = {id, available:true, members:{me:{voice:{channelId:null}}}, voiceStates:{cache:new discord.Collection([[id,{id,channelId:id}]])}};
     const channel = {id,guildId:id,guild,type:discord.ChannelType.GuildVoice,
@@ -223,7 +224,7 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     const {record}=await import('./dist/voice/bot.js');
     process.chdir(process.argv[1]);
     process.env.RPG_DISCORD_TOKEN_TEST='fiction';
-    fs.writeFileSync('config.json',JSON.stringify({campaign:'essai',applicationId:bot,guildId:id,channelId:id,operatorId:id,consentMode:'oral',tokenEnv:'RPG_DISCORD_TOKEN_TEST'}));
+    fs.writeFileSync('config.json',JSON.stringify({campaign:'essai',applicationId:bot,guildId:id,channelId:id,operatorId:id,consentMode:'oral',excludedParticipantIds:[newcomer],tokenEnv:'RPG_DISCORD_TOKEN_TEST'}));
     const controls=await record('config.json');
     guild.members.me.voice.channelId=id;
     const session=fs.readdirSync('data/essai')[0];
@@ -234,12 +235,17 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     await controls.action('start');
     assert.equal(controls.snapshot().phase,'Enregistrement');
     assert.ok(messages.some(m=>m.content?.includes('ENREGISTREMENT EN COURS')));
-    const newcomer='10000000000000003';
     const outside={id:newcomer,guild,channelId:null}, inside={...outside,channelId:id};
     guild.voiceStates.cache.set(newcomer,inside);
     client.emit(discord.Events.VoiceStateUpdate,outside,inside);
+    assert.equal(conn.receiver.subscriptions.has(newcomer),false);
+    assert.equal(controls.snapshot().participants.find(p=>p.id===newcomer).included,false);
+    await controls.action('include',newcomer);
     conn.receiver.subscriptions.get(newcomer).emit('data',Buffer.from([1,2]));
     assert.equal(controls.snapshot().participants[1].bytes,2);
+    await controls.action('exclude',newcomer);
+    assert.equal(conn.receiver.subscriptions.has(newcomer),false);
+    assert.equal(controls.snapshot().phase,'Enregistrement');
     guild.voiceStates.cache.delete(newcomer);
     client.emit(discord.Events.VoiceStateUpdate,inside,outside);
     assert.equal(controls.snapshot().phase,'Enregistrement');
@@ -347,4 +353,29 @@ test('la régie commune sélectionne la campagne et refuse une commande issue d�
       assert.equal((await post('join','aurore')).status,409);
     }finally{server.close();server.closeAllConnections()}
   `,directory()]);
+});
+
+test('une piste exclue avant la prise reste absente du disque après un retour et une reprise', () => {
+  capture(directory(), `
+    import { existsSync, statSync } from 'node:fs';
+    import { join } from 'node:path';
+    session.roster([a,b]);
+    session.selectTrack(b,false);
+    session.consent(a,true); session.start();
+    session.packet(b,tone(880)); session.packet(a,tone(440));
+    session.roster([a]); session.roster([a,b]);
+    session.packet(b,tone(880));
+    session.pause('pause'); session.start(); session.packet(b,tone(880));
+    const file=join(session.directory,b+'.packets');
+    assert.equal(existsSync(file),false);
+    session.selectTrack(b,true); session.packet(b,tone(880));
+    assert.equal(existsSync(file),false);
+    session.consent(b,true); session.packet(b,tone(880));
+    session.selectTrack(b,false);
+    const size=statSync(file).size;
+    session.packet(b,tone(880)); assert.equal(statSync(file).size,size);
+    assert.ok(session.received.get(a).bytes>0);
+    session.consent(b,false); assert.equal(session.recording,false);
+    encoder.delete();
+  `);
 });

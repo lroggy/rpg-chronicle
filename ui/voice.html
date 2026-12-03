@@ -18,7 +18,7 @@ ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;borde
 <article><div class="bar"><span id="phase" role="status">Connexion à la régie…</span><time id="clock" title="Durée enregistrée">00:00</time></div>
 <hr><div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
 <small id="hint"></small></article>
-<section><h2>Participants</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small></section>
+<section><h2>Pistes à enregistrer</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small></section>
 <p id="error" role="alert"></p></main>
 <script>
 const el=id=>document.getElementById(id);
@@ -45,8 +45,32 @@ function render(){
  el('stop').textContent=s&&!t&&!live?'Quitter le salon':'Terminer et quitter';
  el('retry').hidden=s?.phase!=='Échec du traitement';el('retry').disabled=locked;
  el('hint').textContent=s?.phase==='En pause'&&!s.canStart?'Pour démarrer, le responsable doit être en vocal et les accords obtenus.':'';
- el('people').replaceChildren();el('empty').hidden=!!s?.participants.length;
- for(const p of s?.participants||[]){const li=document.createElement('li'),activity=document.createElement('small');li.append(document.createTextNode(p.name));activity.textContent=(p.active?'Audio reçu · ':'')+new Intl.NumberFormat('fr',{maximumFractionDigits:1}).format(p.bytes/1024)+' Kio';li.append(activity);el('people').append(li)}
+ const people=el('people'), participants=s?.participants||[];
+ el('empty').hidden=participants.length>0;
+ const rows=new Map([...people.children].map(row=>[row.dataset.id,row]));
+ for(const p of participants){
+   let row=rows.get(p.id);
+   if(!row){
+     row=document.createElement('li');
+     row.dataset.id=p.id;
+     const label=document.createElement('label'), check=document.createElement('input');
+     check.type='checkbox';
+     check.onchange=()=>action(check.checked?'include':'exclude',state.campaign,p.id);
+     label.append(check,document.createElement('span'));
+     row.append(label,document.createElement('small'));
+     people.append(row);
+   }
+   rows.delete(p.id);
+   const check=row.querySelector('input');
+   check.checked=p.included;
+   check.disabled=locked||closed;
+   check.setAttribute('aria-label','Enregistrer la piste de '+p.name);
+   row.querySelector('span').textContent=' '+p.name;
+   row.querySelector('small').textContent=p.included
+     ? (p.active?'Audio reçu · ':'')+new Intl.NumberFormat('fr',{maximumFractionDigits:1}).format(p.bytes/1024)+' Kio'
+     : 'Piste exclue';
+ }
+ for(const row of rows.values())row.remove();
 }
 let loadedCampaign;
 let channelRequest=0;
@@ -74,11 +98,11 @@ async function channels(){
  }catch(e){if(request===channelRequest&&campaign===state.campaign)el('error').textContent=e.message}
  render();
 }
-async function action(command,campaign){
+async function action(command,campaign,participant=''){
  if(pending)return;
  pending=true;render();el('error').textContent='';
  try{
-   const params=new URLSearchParams({command,campaign,channel:el('channel').value});
+   const params=new URLSearchParams({command,campaign,participant,channel:el('channel').value});
    await api('/action?'+params,'POST');
  }catch(e){el('error').textContent=e.message}
  finally{pending=false;await refresh()}

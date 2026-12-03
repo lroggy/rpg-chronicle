@@ -4,7 +4,7 @@ export interface VoiceControls {
     ready: boolean;
     canStart: boolean;
     seconds: number;
-    participants: { name: string; bytes: number; active: boolean }[];
+    participants: { id: string; included: boolean; name: string; bytes: number; active: boolean }[];
   };
-  action(command: string): Promise<void>;
+  action(command: string, participant?: string): Promise<void>;
 }

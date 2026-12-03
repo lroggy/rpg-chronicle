@@ -2,6 +2,7 @@ import { appendFileSync, closeSync, mkdirSync, openSync, writeSync } from 'node:
 import { join } from 'node:path';
 
 export class Session {
+  readonly excluded = new Set<string>();
   readonly members = new Set<string>();
   readonly consents = new Set<string>();
   private oralWitness?: string;
@@ -70,8 +71,20 @@ export class Session {
     this.event('consentement', { id, granted });
   }
 
+  selectTrack(id: string, include: boolean) {
+    if (!this.members.has(id)) throw new Error('Ce participant a quitté le salon');
+    if (include === !this.excluded.has(id)) return;
+    if (include) this.excluded.delete(id);
+    else {
+      this.excluded.add(id);
+      const fd = this.tracks.get(id);
+      if (fd !== undefined) { closeSync(fd); this.tracks.delete(id); }
+    }
+    this.event('sélection-piste', { id, incluse: include });
+  }
+
   get unanimous() {
-    return this.members.size > 0 && [...this.members].every(id => this.consents.has(id));
+    return this.oralConsentAvailable && [...this.members].every(id => this.excluded.has(id) || this.consents.has(id));
   }
 
   get oralConsentAvailable() {
@@ -101,7 +114,7 @@ export class Session {
   }
 
   packet(id: string, opus: Buffer) {
-    if (!this.recording || !this.consents.has(id) || !this.members.has(id)) return;
+    if (!this.recording || this.excluded.has(id) || !this.consents.has(id) || !this.members.has(id)) return;
     if (!/^\d{17,20}$/.test(id) || !opus.length || opus.length > 65535) throw new Error('Paquet invalide');
     let fd = this.tracks.get(id);
     if (fd === undefined) {

@@ -16,6 +16,7 @@ interface Config {
   operatorId: string;
   tokenEnv: string;
   playbackTest?: boolean;
+  excludedParticipantIds?: string[];
   consentMode?: 'discord' | 'oral';
 }
 
@@ -24,6 +25,8 @@ export async function record(path: string, selected?: string, onClose?: (message
   const oral = c.consentMode === 'oral';
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(c.campaign ?? '') ||
       !/^RPG_DISCORD_TOKEN_[A-Z0-9_]+$/.test(c.tokenEnv ?? '') ||
+      (c.excludedParticipantIds !== undefined && (!Array.isArray(c.excludedParticipantIds) ||
+        !c.excludedParticipantIds.every(id => typeof id === 'string' && /^\d{17,20}$/.test(id)))) ||
       ![undefined, 'discord', 'oral'].includes(c.consentMode) ||
       ![c.applicationId, c.guildId, c.channelId, c.operatorId].every(id => typeof id === 'string' && /^\d{17,20}$/.test(id))) {
     throw new Error('Configuration vocale invalide');
@@ -55,6 +58,7 @@ export async function record(path: string, selected?: string, onClose?: (message
     const session = new Session(join('data', c.campaign, sessionId), () => {
       for (const stream of connection.receiver.subscriptions.values()) stream.destroy();
     });
+    for (const id of c.excludedParticipantIds ?? []) session.excluded.add(id);
     let stopped = false;
     let stopPending = false;
     let retryAvailable = false;
@@ -122,6 +126,7 @@ export async function record(path: string, selected?: string, onClose?: (message
     });
     connection.on('error', failure);
     function subscribe(id: string) {
+      if (session.excluded.has(id)) return;
       const existing = connection.receiver.subscriptions.get(id);
       if (existing) {
         if (existing.destroyed) existing.once('close', () => {
@@ -140,6 +145,7 @@ export async function record(path: string, selected?: string, onClose?: (message
       });
     }
     function follow(id: string) {
+      if (session.excluded.has(id)) return;
       const name = guild.voiceStates.cache.get(id)?.member?.displayName;
       if (name) session.event('locuteur', { id, nom: name });
       subscribe(id);
@@ -216,11 +222,11 @@ export async function record(path: string, selected?: string, onClose?: (message
         ready: available(), canStart: !starting && canStart(), seconds: session.seconds,
         participants: [...session.members].map(id => {
           const track = session.received.get(id);
-          return { name: guild.voiceStates.cache.get(id)?.member?.displayName ?? 'Participant',
-            bytes: track?.bytes ?? 0, active: session.recording && !!track && performance.now() - track.last < 1500 };
+          return { id, included: !session.excluded.has(id), name: guild.voiceStates.cache.get(id)?.member?.displayName ?? 'Participant',
+            bytes: track?.bytes ?? 0, active: !session.excluded.has(id) && session.recording && !!track && performance.now() - track.last < 1500 };
         }),
       }),
-      async action(command) {
+      async action(command, participant) {
         if (stopped) throw new Error('Session fermée');
         if (command === 'retry' && retryAvailable) {
           retryAvailable = false;
@@ -229,6 +235,13 @@ export async function record(path: string, selected?: string, onClose?: (message
         }
         if (stopPending) throw new Error('Session déjà terminée');
         roster();
+        if (command === 'include' || command === 'exclude') {
+          if (!participant) throw new Error('Choisis un participant');
+          session.selectTrack(participant, command === 'include');
+          if (command === 'exclude') connection.receiver.subscriptions.get(participant)?.destroy();
+          else if (session.recording && session.consents.has(participant)) follow(participant);
+          return;
+        }
         if (command === 'start') {
           if (starting || !canStart()) throw new Error('Le responsable doit être présent, DAVE prêt et les accords obtenus.');
           starting = true;
