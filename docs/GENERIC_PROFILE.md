@@ -6,8 +6,9 @@
 
 1. Crée une application nommée **Nilo** dans le portail Discord. Dans **Bot**, ajoute [l’avatar](../profiles/generique/avatar.png) et [la bannière](../profiles/generique/banner.png). Conserve le jeton du bot dans le fichier local `.env` sous `RPG_DISCORD_TOKEN_GENERIC`. Nilo utilise un jeton distinct.
 2. Installe l’application sur le serveur en autorisant **Voir le salon**, **Se connecter** et **Envoyer des messages** dans le chat vocal. [Documentation Discord](https://docs.discord.com/developers/quick-start/getting-started)
-3. Copie `profiles/generique/voice.json` vers `local/campaigns/generique/voice.json`. Ajoute `applicationId`, `guildId`, `channelId` et `operatorId`. Les identifiants sont des chaînes de caractères. Le mode de consentement fourni demande l’accord de chaque participant dans Discord.
-4. Redémarre la régie et choisis **Session générique**. Configure le port ou le modèle Ollama local dans la copie privée si nécessaire pour la chronique.
+3. Dans les **Informations générales** de l’application Discord, copie **Application ID** et renseigne `applicationId` dans le fichier versionné `profiles/generique/voice.json`. Cet identifiant public est commun aux installations de ce bot.
+4. Copie le profil vers `local/campaigns/generique/voice.json` et renseigne `guildId`, `channelId` et `operatorId` uniquement dans cette copie. L’identifiant d’application est lu depuis le profil versionné. Le mode de consentement fourni demande l’accord de chaque participant dans Discord.
+5. Redémarre la régie et choisis **Session générique**. Configure le port ou le modèle Ollama local dans la copie privée si nécessaire pour la chronique.
 
 Les profils personnels et la configuration opérationnelle de Nilo se trouvent sous `local/`, exclu de Git. La [voix intégrée](../profiles/generique/voix.md) est utilisée pour la chronique générique. Le lexique de cette installation, lorsqu’il est enrichi depuis la relecture, reste dans la copie privée.
 

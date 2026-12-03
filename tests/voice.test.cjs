@@ -569,3 +569,19 @@ test('une installation neuve ouvre la régie avec Nilo sans identifiants Discord
     } finally {server.close();server.closeAllConnections()}
   `,directory()]);
 });
+
+test('Nilo lit son identifiant et sa référence de jeton dans le profil public', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import { writeFileSync } from 'node:fs';
+    import { join } from 'node:path';
+    import { genericProfilePath, readVoiceConfig } from './dist/voice/config.js';
+    const local=join(process.argv[1],'voice.json');
+    writeFileSync(local,JSON.stringify({campaign:'generique',applicationId:'obsolète',tokenEnv:'autre',channelId:'10000000000000001'}));
+    const {applicationId,tokenEnv,channelId}=readVoiceConfig(local);
+    const shared=readVoiceConfig(genericProfilePath);
+    assert.equal(applicationId,shared.applicationId);
+    assert.ok(tokenEnv==='RPG_DISCORD_TOKEN_GENERIC','Référence de jeton inattendue');
+    assert.equal(channelId,'10000000000000001');
+  `,directory()]);
+});

@@ -1,19 +1,19 @@
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { sessionList, sessionSummary, transcript } from './summary.js';
 import { processInBackground } from './process.js';
 import { audioExcerpt, review, saveCorrection } from './review.js';
 import { addCampaignTerm } from './lexicon.js';
+import { genericProfilePath, readVoiceConfig } from './config.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
 
-function campaignProfile(path: string, builtin = false) {
-  const config = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
-  if ((!builtin && !config.applicationId) || !config.tokenEnv || !config.campaign || config.enabled === false) return;
+function campaignProfile(path: string) {
+  const config = readVoiceConfig(path);
+  if ((config.campaign !== 'generique' && !config.applicationId) || !config.tokenEnv || !config.campaign || config.enabled === false) return;
   const title = String(config.displayName ?? config.campaign.replace(/(^|-)([a-z])/g,
     (_: string, separator: string, letter: string) => (separator ? ' ' : '') + letter.toUpperCase()));
   return { path, config, title, allowed: new Set<string>([config.channelId, ...(config.channelIds ?? [])]) };
@@ -31,7 +31,7 @@ export async function dashboard(open = true) {
     } catch { console.error('Configuration illisible :', file); }
   }
   if (!profiles.has('generique')) {
-    const builtin = campaignProfile(fileURLToPath(new URL('../../profiles/generique/voice.json', import.meta.url)), true);
+    const builtin = campaignProfile(genericProfilePath);
     if (builtin) profiles.set('generique', builtin);
   }
   const campaigns = [...profiles.values()].map(({ config, title }) => ({

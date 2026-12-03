@@ -2,6 +2,7 @@
   "campaign": "generique",
   "displayName": "Session générique",
   "botName": "Nilo",
+  "applicationId": "1578188516834279565",
   "tokenEnv": "RPG_DISCORD_TOKEN_GENERIC",
   "consentMode": "discord",
   "transcription": {

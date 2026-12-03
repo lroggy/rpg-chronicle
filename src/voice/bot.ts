@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ActivityType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, UserSelectMenuBuilder } from 'discord.js';
 import { joinVoiceChannel, VoiceConnectionStatus as Status } from '@discordjs/voice';
 import type { VoiceControls } from './controls.js';
+import { readVoiceConfig } from './config.js';
 import { Session } from './session.js';
 import { processInBackground } from './process.js';
 
@@ -21,7 +22,7 @@ interface Config {
 }
 
 export async function record(path: string, selected?: string, onClose?: (message: string) => void): Promise<VoiceControls> {
-  const c: Config = JSON.parse(readFileSync(path, 'utf8'));
+  const c: Config = readVoiceConfig(path);
   const oral = c.consentMode === 'oral';
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(c.campaign ?? '') ||
       !/^RPG_DISCORD_TOKEN_[A-Z0-9_]+$/.test(c.tokenEnv ?? '') ||
