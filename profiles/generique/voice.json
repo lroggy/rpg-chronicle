@@ -1,7 +1,7 @@
 {
   "campaign": "generique",
   "displayName": "Session générique",
-  "botName": "Le Témoin",
+  "botName": "Nilo",
   "tokenEnv": "RPG_DISCORD_TOKEN_GENERIC",
   "consentMode": "discord",
   "transcription": {

@@ -32,4 +32,4 @@
 
 - Lanceur Windows unique pour toutes les campagnes. Retrait du démarrage par profil et de l’ancien programme de vérification du socle.
 
-- Profil générique Le Témoin fourni au premier démarrage, avec sa voix, son avatar et sa bannière.
+- Profil générique Nilo fourni au premier démarrage, avec sa voix, son avatar et sa bannière.

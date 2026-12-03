@@ -553,7 +553,7 @@ test('dialogue lisible : regroupe les fragments contigus et conserve les changem
   `]);
 });
 
-test('une installation neuve ouvre la régie avec Le Témoin sans identifiants Discord', () => {
+test('une installation neuve ouvre la régie avec Nilo sans identifiants Discord', () => {
   run(['--input-type=module','-e', `
     import assert from 'node:assert/strict';
     import {dashboard} from './dist/voice/dashboard.js';
@@ -563,7 +563,7 @@ test('une installation neuve ouvre la régie avec Le Témoin sans identifiants D
     try {
       const state=await(await fetch(origin+'/state')).json();
       assert.equal(state.campaign,'generique');
-      assert.deepEqual(state.campaigns,[{id:'generique',title:'Session générique',bot:'Le Témoin',needsSetup:true}]);
+      assert.deepEqual(state.campaigns,[{id:'generique',title:'Session générique',bot:'Nilo',needsSetup:true}]);
       const channels=await fetch(origin+'/channels?campaign=generique');
       assert.match((await channels.json()).error,/Configurer le bot/);
     } finally {server.close();server.closeAllConnections()}

@@ -104,7 +104,7 @@ export async function dashboard(open = true) {
         if (!profile || (url.searchParams.has('campaign') && url.searchParams.get('campaign') !== selected)) {
           throw new Error('Choisis la campagne');
         }
-        if (campaigns.find(c => c.id === selected)?.needsSetup) throw new Error('Configurer le bot du Témoin.');
+        if (campaigns.find(c => c.id === selected)?.needsSetup) throw new Error('Configurer le bot de Nilo.');
         const { config, allowed } = profile;
         const token = process.env[config.tokenEnv];
         if (!token) throw new Error('Token Discord absent');
