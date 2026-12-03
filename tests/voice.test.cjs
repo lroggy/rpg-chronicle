@@ -240,3 +240,16 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     assert.ok(client.closed);
   `, dir]);
 });
+
+test('un fait doit être qualifié et citer uniquement des segments de son lot', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import { evidenceRows } from './dist/voice/chronicle.js';
+    const ids = new Set([2,4]);
+    const row = {kind:'intention',fact:'Alve propose de partir.',sources:[2]};
+    assert.deepEqual(evidenceRows([row],ids),[row]);
+    for (const invalid of [{...row,sources:[1]}, {...row,sources:[]}, {...row,kind:'vérité'}]) {
+      assert.throws(() => evidenceRows([invalid],ids));
+    }
+  `]);
+});

@@ -36,3 +36,30 @@ Le bloc facultatif suivant dans la configuration privée de la campagne règle l
 ```
 
 Le lexique guide le modèle. Vérifier les noms propres et les passages ambigus à l'écoute. Les tests synthétiques du worker se lancent avec python -m unittest discover -s transcription.
+
+## Graphie des noms de campagne
+
+Dans la configuration privée, transcription.lexicon contient les graphies canoniques. Le moteur les utilise comme indices pendant le décodage. Le dictionnaire facultatif transcription.aliases associe une variante constatée à un terme de ce lexique. La correction respecte les limites de mots et conserve le texte du décodeur dans rawText si une substitution a eu lieu. Éviter les variantes ambiguës qui correspondent également à un mot courant.
+
+## Brouillon de chronique locale
+
+Après la transcription, démarrer Ollama en mode local avec OLLAMA_NO_CLOUD=1, puis lancer depuis la racine :
+
+```text
+corepack yarn voice chronicle local/campaigns/essai.json ID-DE-SESSION
+```
+
+Configurer chronicle.model avec un modèle installé dans Ollama, chronicle.port avec le port local (11434 par défaut), et chronicle.voiceFile avec le nom du profil de voix destiné aux joueurs, placé directement dans local/campaigns/<campagne>/. Sur le poste de test, la distribution portable écoute sur le port 11435 et utilise models/ollama. Pour la redémarrer dans PowerShell :
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11435'
+$env:OLLAMA_NO_CLOUD = '1'
+$env:OLLAMA_MODELS = (Resolve-Path models/ollama).Path
+& local/runtime/ollama/ollama.exe serve
+```
+
+Pour exclure un enregistrement de lecture externe, déposer chronicle-input.json dans le dossier de la session avec un tableau excludeSpeakers contenant les identifiants de ses pistes. Cette sélection porte uniquement sur la chronique. Le transcript conserve les voix originales.
+
+Le premier passage traite les répliques par lots et associe chaque fait ou incertitude à des numéros de segments. Le second rédige un brouillon à partir des événements classés comme joués. Si le relevé ne contient aucun événement joué, le résultat est une note hors aventure. Le MJ retrouve le texte dans chronicle.md et le relevé avec ses références dans chronicle.json. Relire le classement, les noms et chaque affirmation avant de partager un extrait. Les sources vidéo mêlées au micro d’un joueur demandent une relecture manuelle. La génération est indépendante de la capture et de la transcription.
+
+Pour une répétition technique identifiée par le MJ, ajouter le champ sessionType avec la valeur technical-test dans chronicle-input.json. Ce mode classe toutes les répliques conservées hors jeu et génère une courte note de répétition.

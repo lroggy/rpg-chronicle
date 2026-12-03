@@ -19,7 +19,23 @@ def contained(parent, name):
     return path
 
 
-def transcribe_session(directory, model, metadata, lexicon):
+def name_corrector(lexicon, aliases):
+    if not isinstance(aliases, dict) or any(
+        not isinstance(alias, str) or not alias.strip() or target not in lexicon
+        for alias, target in aliases.items()
+    ):
+        raise ValueError("Chaque variante doit désigner un terme du lexique")
+    names = {name.casefold(): name for name in lexicon if name.strip()}
+    for alias, target in aliases.items():
+        if names.setdefault(alias.casefold(), target) != target:
+            raise ValueError("Variante ambiguë dans le lexique")
+    pattern = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+                         + r")(?!\w)", re.IGNORECASE) if names else None
+    return lambda text: pattern.sub(lambda m: names.get(m[0].casefold(), m[0]), text) if pattern else text
+
+
+def transcribe_session(directory, model, metadata, lexicon, aliases=None):
+    correct = name_corrector(lexicon, {} if aliases is None else aliases)
     tracks = sorted(p for p in directory.glob("*.wav") if re.fullmatch(r"[0-9]{17,20}", p.stem))
     sources = {p.stem for p in directory.glob("*.packets")}
     if not tracks or sources - {p.stem for p in tracks}:
@@ -34,8 +50,12 @@ def transcribe_session(directory, model, metadata, lexicon):
         for item in speech:
             text = item.text.strip()
             if text:
-                segments.append(dict(speakerId=track.stem, startMs=round(item.start * 1000),
-                                     endMs=round(item.end * 1000), text=text))
+                corrected = correct(text)
+                segment = dict(speakerId=track.stem, startMs=round(item.start * 1000),
+                               endMs=round(item.end * 1000), text=corrected)
+                if corrected != text:
+                    segment["rawText"] = text
+                segments.append(segment)
     segments.sort(key=lambda s: (s["startMs"], s["endMs"], s["speakerId"]))
     result = dict(schemaVersion=1, **metadata, language="fr", timeOrigin="session",
                   speakers=[p.stem for p in tracks], segments=segments)
@@ -84,7 +104,7 @@ def main():
     precision = "float16" if device == "cuda" else "int8"
     model = WhisperModel(str(local_model), device=device, compute_type=precision, local_files_only=True)
     meta = dict(campaign=campaign, sessionId=args.session, model=name, device=device, computeType=precision)
-    result = transcribe_session(directory, model, meta, lexicon)
+    result = transcribe_session(directory, model, meta, lexicon, options.get("aliases", {}))
     print(f"{len(result['segments'])} segments exportés dans {directory / 'transcript.json'}")
 
 

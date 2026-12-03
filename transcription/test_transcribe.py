@@ -4,10 +4,18 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from transcribe import transcribe_session
+from transcribe import name_corrector, transcribe_session
 
 
 class TranscriptionTest(unittest.TestCase):
+    def test_campaign_names_are_bounded_and_unambiguous(self):
+        fix = name_corrector(["Aurore"], {"Haut Rore": "Aurore"})
+        self.assertEqual(fix("HAUT RORE, aurore, aurores."), "Aurore, Aurore, aurores.")
+        with self.assertRaises(ValueError):
+            name_corrector(["Aurore", "Alve"], {"aurore": "Alve"})
+        with self.assertRaises(ValueError):
+            name_corrector([], {"Haut Rore": "Aurore"})
+
     def test_overlap_rerun_and_interrupted_job(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
