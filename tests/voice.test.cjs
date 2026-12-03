@@ -291,12 +291,13 @@ test('régie locale : accueil hors vocal, origine des commandes et périmètre d
   run(['--input-type=module', '-e', `
     import { dashboard } from './dist/voice/dashboard.js';
     import assert from 'node:assert/strict';
-    const { mkdirSync, copyFileSync }=await import('node:fs');
-    const {resolve}=await import('node:path');
-    const config=resolve('examples/voice.json');
+    const { mkdirSync, writeFileSync }=await import('node:fs');
     process.chdir(process.argv[1]);
     mkdirSync('local/campaigns/essai',{recursive:true});
-    copyFileSync(config,'local/campaigns/essai/voice.json');
+    writeFileSync('local/campaigns/essai/voice.json',JSON.stringify({
+      campaign:'essai',applicationId:'00000000000000001',guildId:'00000000000000002',
+      channelId:'00000000000000003',operatorId:'00000000000000004',tokenEnv:'RPG_DISCORD_TOKEN_EXAMPLE'
+    }));
     const { origin, server } = await dashboard(false);
     try {
       assert.match(await (await fetch(origin)).text(), /Régie vocale/);
@@ -597,7 +598,8 @@ test('la régie génère depuis un transcript brut puis valide les documents sé
     const speakerId='10000000000000001';
     mkdirSync(dir,{recursive:true});
     writeFileSync(dir+'/transcript.json',JSON.stringify({campaign:'generique',sessionId:id,speakers:[speakerId],
-      segments:[{speakerId,startMs:1000,endMs:2000,text:'Aurore ferme la porte.'}]}));
+      segments:[{speakerId,startMs:1000,endMs:2000,text:'Aurore ferme la porte.'},
+        {speakerId,startMs:2300,endMs:3400,text:'Malo pose la lanterne.'}]}));
     writeFileSync(dir+'/events.jsonl',JSON.stringify({type:'locuteur',id:speakerId,nom:'Joueur A'}));
     const {origin,server}=await dashboard(false);
     const originalFetch=globalThis.fetch;
@@ -605,14 +607,20 @@ test('la régie génère depuis un transcript brut puis valide les documents sé
     const data=async()=>await (await originalFetch(origin+'/reports-data'+query)).json();
     const post=(route,input,source=origin)=>originalFetch(origin+route+query,{method:'POST',
       headers:{origin:source,'Content-Type':'application/json'},body:JSON.stringify(input)});
-    let textSent;
+    const sent=[];
+    let truncated=0;
     globalThis.fetch=async (url,options)=>{
       if(url.endsWith('/show'))return Response.json({});
       const messages=JSON.parse(options.body).messages;
       const payload=JSON.parse(messages[1].content);
       if(payload.segments){
-        textSent=payload.segments[0].texte;
-        return Response.json({message:{content:JSON.stringify({faits:[{kind:'événement',fact:textSent,sources:[1]}]})}});
+        if(payload.segments.length>1){
+          truncated++;
+          return Response.json({done_reason:'length',message:{content:'{'}});
+        }
+        const [{id,texte}]=payload.segments;
+        sent.push(texte);
+        return Response.json({message:{content:JSON.stringify({faits:[{kind:'événement',fact:texte,sources:[id]}]})}});
       }
       assert.match(messages[0].content,/Nilo/);
       return Response.json({message:{content:payload.faits[0].fact}});
@@ -624,7 +632,8 @@ test('la régie génère depuis un transcript brut puis valide les documents sé
       assert.equal((await post('/reports-generate',{})).status,200);
       const initial=(await data()).report;
       assert.equal(initial.corrections,0);assert.equal(initial.stale,false);
-      assert.equal(textSent,'Aurore ferme la porte.');
+      assert.deepEqual(sent,['Aurore ferme la porte.','Malo pose la lanterne.']);
+      assert.equal(truncated,1);
       const validation={draftId:initial.draftId,version:initial.version,kind:'facts',text:'Fait relu',approve:true};
       const updated=(await (await post('/reports-save',validation)).json()).report;
       assert.ok(updated.docs.facts.approvedAt);
@@ -637,7 +646,8 @@ test('la régie génère depuis un transcript brut puis valide les documents sé
       assert.equal((await post('/reports-generate',{})).status,200);
       const regenerated=(await data()).report;
       assert.equal(regenerated.corrections,1);assert.equal(regenerated.stale,false);
-      assert.equal(textSent,'Alve ferme la porte.');
+      assert.deepEqual(sent.slice(-2),['Alve ferme la porte.','Malo pose la lanterne.']);
+      assert.equal(truncated,2);
       assert.equal(regenerated.docs.facts.approvedAt,undefined);
       assert.equal(JSON.parse(readFileSync(dir+'/'+updated.name,'utf8')).facts.text,'Fait relu');
     } finally {server.close();server.closeAllConnections()}

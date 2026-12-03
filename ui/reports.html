@@ -19,7 +19,7 @@ textarea{width:100%;min-height:220px;resize:vertical}small{color:#506158}#error,
 <body><main>
 <header><small>RPG Chronicle · <span id="campaign"></span></small><h1>Comptes-rendus</h1></header>
 <div class="bar"><button id="generate" class="primary">Générer les brouillons</button><a id="review">Relire la transcription</a></div>
-<p id="status" role="status"></p><p id="error" role="alert"></p><p id="stale" hidden>La transcription a changé depuis cette génération. Régénère les brouillons avant de les valider.</p>
+<p id="status" role="status"></p><small id="source"></small><p id="error" role="alert"></p><p id="stale" hidden>La transcription a changé depuis cette génération. Régénère les brouillons avant de les valider.</p>
 <div id="documents" hidden>
 <article><h2><label for="facts">Compte-rendu factuel</label></h2>
 <textarea id="facts"></textarea><div class="bar"><button id="factsSave">Enregistrer</button><button id="factsApprove" class="primary">Valider le compte-rendu</button><small id="factsStatus"></small></div>
@@ -52,8 +52,8 @@ function render(){
   el('sources').parentElement.hidden=!!report?.stale;
   const corrections=report?.corrections??data?.corrections??0;
   const source=corrections===0?'Transcription sans correction enregistrée':corrections+' réplique(s) corrigée(s)';
-  el('status').textContent=(data?.job?.progress || (data?.busy?'Une session ou un traitement est en cours.':''))+
-    (data?' '+source+'.':'');
+  el('status').textContent=data?.job?.progress || (data?.busy?'Une session ou un traitement est en cours.':'');
+  el('source').textContent=data?source+'.':'';
   if(!report)return;
   for(const kind of kinds){
     const doc=report.docs[kind];
