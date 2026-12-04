@@ -725,3 +725,66 @@ test('une génération reprend après deux arrêts de processus, pendant les fai
     assert.equal(readReports(campaign,id).progress,undefined);
   `,directory()]);
 });
+
+test('Notion exige deux validations et retrouve la page après une création à réponse perdue', () => {
+  run(['--input-type=module','-e', `
+    import {mkdirSync,writeFileSync} from 'node:fs';
+    import assert from 'node:assert/strict';
+    import {transcriptRevision} from './dist/voice/review.js';
+    import {readReports,saveReport} from './dist/voice/reports.js';
+    import {notionDestination,publishNotion,publicationStatus} from './dist/voice/notion.js';
+    process.chdir(process.argv[1]);
+    const campaign='essai',id='00000000-0000-4000-8000-000000000006',dir='data/'+campaign+'/'+id;
+    const sourceId='00000000-0000-4000-8000-000000000007',pageId='00000000-0000-4000-8000-000000000008';
+    mkdirSync(dir,{recursive:true});
+    const segments=[{speakerId:'10000000000000001',startMs:0,endMs:1000,text:'Texte brut privé'}];
+    writeFileSync(dir+'/transcript.json',JSON.stringify({campaign,sessionId:id,segments}));
+    writeFileSync(dir+'/chronicle.json',JSON.stringify({transcriptRevision:transcriptRevision(dir,segments).revision,
+      faits:[{kind:'événement',fact:'Première version',sources:[1]}],chronique:'Récit',segments:[{id:1,startMs:0}]}));
+    process.env.RPG_NOTION_TOKEN_TEST='fiction';
+    const target=notionDestination({label:'Base des joueurs',dataSourceId:sourceId,tokenEnv:'RPG_NOTION_TOKEN_TEST'});
+    let creates=0, exists=false, updates=[];
+    globalThis.fetch=async (url,options)=>{
+      assert.ok(url.startsWith('https://api.notion.com/v1/'));
+      const body=JSON.parse(options.body);
+      if(url.endsWith('/query')){
+        assert.equal(body.filter.rich_text.equals,campaign+':'+id);
+        return Response.json({results:exists?[{id:pageId}]:[],has_more:false});
+      }
+      if(url.endsWith('/v1/pages')){
+        creates++;exists=true;
+        assert.equal(body.parent.data_source_id,sourceId);
+        assert.equal(body.properties['RPG Chronicle ID'].rich_text[0].text.content,campaign+':'+id);
+        throw Error('réponse perdue');
+      }
+      assert.ok(url.endsWith('/pages/'+pageId+'/markdown'));
+      assert.equal(body.type,'replace_content');
+      assert.doesNotMatch(body.replace_content.new_str,/Texte brut privé/);
+      updates.push(body.replace_content.new_str);
+      return Response.json({object:'page_markdown'});
+    };
+    const exportApproved=()=>publishNotion(campaign,id,target,readReports(campaign,id).report.version);
+    const approve=(kind,text)=>{
+      const {draftId,version}=readReports(campaign,id).report;
+      saveReport(campaign,id,{draftId,version,kind,text,approve:true});
+    };
+    approve('facts','Fait approuvé');
+    await assert.rejects(exportApproved(),/Valide les deux/);
+    assert.equal(creates,0);
+    approve('story','Chronique approuvée');
+    await assert.rejects(exportApproved(),/ne répond pas/);
+    assert.equal(publicationStatus(campaign,id,target).pending,true);
+    exists=false;
+    await assert.rejects(exportApproved(),/précédente incertaine/);
+    exists=true;
+    const posted=await exportApproved();
+    assert.ok(posted.url);
+    assert.equal(creates,1);
+    assert.match(updates[0],/Fait approuvé/);
+    assert.match(updates[0],/Chronique approuvée/);
+    approve('facts','Fait corrigé');
+    await exportApproved();
+    assert.equal(creates,1);
+    assert.match(updates[1],/Fait corrigé/);
+  `,directory()]);
+});

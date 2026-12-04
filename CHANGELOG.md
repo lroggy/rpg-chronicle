@@ -37,3 +37,5 @@
 - Génération locale et validation indépendante du compte-rendu factuel et de la chronique dans la régie, avec des liens vers les répliques sources.
 
 - Sauvegarde des lots et des passages de chronique pour reprendre après une interruption.
+
+- Publication manuelle des comptes-rendus validés dans Notion, avec identification stable de la page de séance et reprise après une réponse de création incertaine.

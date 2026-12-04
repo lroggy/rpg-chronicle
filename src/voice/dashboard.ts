@@ -9,6 +9,7 @@ import { audioExcerpt, review, saveCorrection } from './review.js';
 import { addCampaignTerm } from './lexicon.js';
 import { genericProfilePath, readVoiceConfig } from './config.js';
 import { chronicle } from './chronicle.js';
+import { notionDestination, publicationStatus, publishNotion } from './notion.js';
 import { readReports, saveReport } from './reports.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
@@ -46,6 +47,7 @@ export async function dashboard(open = true) {
   const html = readFileSync(new URL('../../ui/voice.html', import.meta.url));
   const reviewHtml = readFileSync(new URL('../../ui/review.html', import.meta.url));
   const reportsHtml = readFileSync(new URL('../../ui/reports.html', import.meta.url));
+  const publishing = new Set<string>();
   let reportJob: { campaign: string; id: string; progress: string; running: boolean } | undefined;
   let session: VoiceControls | undefined;
   let job: { id: string; progress: string } | undefined;
@@ -73,14 +75,19 @@ export async function dashboard(open = true) {
       const profile = profiles.get(selected);
       if (req.method === 'GET' && url.pathname === '/state') {
         json({ campaigns, campaign: selected, channel, message, busy: busy || !!job || !!reportJob?.running, job, session: session?.snapshot() });
-      } else if (['/reports-data','/reports-generate','/reports-save'].includes(url.pathname)) {
+      } else if (['/reports-data','/reports-generate','/reports-save','/reports-publish'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';
         const id = url.searchParams.get('id') ?? '';
         const target = profiles.get(campaign);
         if (!target) throw new Error('Campagne indisponible');
+        const publicationKey = campaign + ':' + id;
         const ownJob = reportJob?.campaign === campaign && reportJob.id === id ? reportJob : undefined;
         if (req.method === 'GET' && url.pathname === '/reports-data') {
-          json({ ...readReports(campaign,id), job: ownJob, busy: !!session || !!job || !!reportJob?.running });
+          const result = readReports(campaign,id);
+          let publication;
+          try { publication = publicationStatus(campaign,id,notionDestination(readVoiceConfig(target.path).notion)); }
+          catch { publication = { error: 'Configuration Notion invalide.' }; }
+          json({ ...result, publication, job: ownJob, busy: !!session || !!job || !!reportJob?.running });
         } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/reports-generate') {
           if (busy || job || session || reportJob?.running) throw new Error('Une session ou un traitement est en cours.');
           readReports(campaign,id);
@@ -91,7 +98,7 @@ export async function dashboard(open = true) {
             .catch(error => { task.progress = error instanceof Error ? error.message : 'Échec de la génération.'; })
             .finally(() => { task.running = false; });
           json({ ok: true });
-        } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/reports-save') {
+        } else if (req.method === 'POST' && req.headers.origin === origin && ['/reports-save','/reports-publish'].includes(url.pathname)) {
           const chunks: Buffer[] = [];
           let size = 0;
           for await (const chunk of req) {
@@ -100,7 +107,18 @@ export async function dashboard(open = true) {
             chunks.push(chunk);
           }
           if (reportJob?.running && reportJob.campaign === campaign && reportJob.id === id) throw new Error('La génération est en cours.');
-          json(saveReport(campaign,id,JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+          const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          if (url.pathname === '/reports-save') {
+            if (publishing.has(publicationKey)) throw new Error('Une publication est en cours.');
+            json(saveReport(campaign,id,input));
+          } else {
+            const destination = notionDestination(readVoiceConfig(target.path).notion);
+            if (!destination) throw new Error('Configure la destination Notion de la campagne.');
+            if (publishing.has(publicationKey)) throw new Error('Une publication est en cours.');
+            publishing.add(publicationKey);
+            try { json(await publishNotion(campaign,id,destination,input?.version)); }
+            finally { publishing.delete(publicationKey); }
+          }
         } else res.writeHead(404).end();
       } else if (['/review-data', '/review-audio', '/review-save', '/review-lexicon'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';

@@ -27,3 +27,5 @@ Le bilan de fin de session est disponible dans la régie. Les deux anciennes pri
 Un premier atelier de relecture permet d’écouter une réplique, de corriger son texte et de réutiliser la correction dans la chronique. Une graphie et sa variante peuvent être ajoutées au lexique de la campagne depuis la relecture.
 
 La régie génère et permet de valider deux brouillons à partir d’une séance brute ou corrigée. Une correction après génération rend la validation obsolète. La fidélité sur une partie longue reste à mesurer.
+
+La publication Notion des deux textes approuvés est implémentée et vérifiée contre une API simulée. La recette sur une base Notion réelle reste à faire.

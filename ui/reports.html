@@ -27,6 +27,9 @@ textarea{width:100%;min-height:220px;resize:vertical}small{color:#506158}#error,
 <article><h2><label for="story">Chronique</label></h2>
 <textarea id="story"></textarea><div class="bar"><button id="storySave">Enregistrer</button><button id="storyApprove" class="primary">Valider la chronique</button><small id="storyStatus"></small></div></article>
 </div>
+<article id="notion" hidden><h2>Publication Notion</h2>
+<p id="notionStatus"></p><div class="bar"><button id="publish" class="primary">Publier sur Notion</button>
+<a id="notionLink" target="_blank" rel="noopener" hidden>Ouvrir la page Notion</a></div></article>
 </main><script>
 const el=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
@@ -49,6 +52,17 @@ function render(){
   const progress=data?.progress;
   el('generate').textContent=progress&&!progress.stale?'Reprendre la génération':report?'Régénérer les brouillons':'Générer les brouillons';
   el('documents').hidden=!report;
+  const publication=data?.publication;
+  el('notion').hidden=!report;
+  el('notionStatus').textContent=publication?.error || (!publication?'Destination Notion à configurer pour cette campagne.':
+    publication.label+(publication.ready?'':' · Jeton local manquant')+(publication.pending?' · Publication à reprendre':''));
+  const notionLink=el('notionLink');
+  notionLink.hidden=!publication?.url;
+  if(publication?.url)notionLink.href=publication.url;
+  el('publish').hidden=!publication?.ready;
+  el('publish').disabled=pending||running||!report||report.stale||!kinds.every(kind=>
+    report.docs[kind].approvedAt&&el(kind).value===report.docs[kind].text);
+  el('publish').textContent=publication?.pending?'Reprendre la publication':publication?.url?'Mettre à jour la page':'Publier sur Notion';
   el('stale').hidden=!report?.stale;
   el('sources').parentElement.hidden=!!report?.stale;
   const corrections=report?.corrections??data?.corrections??0;
@@ -109,6 +123,16 @@ async function save(kind,approve){
   }catch(error){el('error').textContent=error.message}
   finally{pending=false;render()}
 }
+el('publish').onclick=async()=>{
+  if(pending||!data?.report)return;
+  if(!confirm('Envoyer les deux textes validés vers « '+data.publication.label+' » ?'))return;
+  pending=true;el('error').textContent='';render();
+  try{
+    const publication=await api('/reports-publish',{version:data.report.version});
+    install({...data,publication});
+  }catch(error){el('error').textContent=error.message;await refresh()}
+  finally{pending=false;render()}
+};
 for(const kind of kinds){
   el(kind).oninput=render;
   el(kind+'Save').onclick=()=>save(kind,false);
