@@ -83,3 +83,7 @@ Dans le bilan d’une séance transcrite, ouvrir **Comptes-rendus** et cliquer s
 Le compte-rendu factuel donne les références des répliques. Les liens ouvrent leur extrait dans la relecture. Le compte-rendu et la chronique peuvent être corrigés, enregistrés et validés indépendamment. Les validations restent locales. Après une modification de la transcription, les validations précédentes sont signalées comme anciennes et la régie exige une nouvelle génération avant de valider la version actuelle. Les textes enregistrés des générations précédentes restent dans les fichiers de relecture de la séance.
 
 Sur une séance longue, la régie affiche le lot de répliques analysé, puis le passage de chronique en cours. Une réponse incomplète du modèle est réessayée avec moins de répliques ou de faits. Le compteur de corrections indique la version du texte utilisée et s’affiche séparément.
+
+### Reprendre une génération interrompue
+
+La régie sauvegarde les résultats après chaque lot d’extraction et chaque passage de chronique terminé. Après un arrêt de l’application ou d’Ollama, rouvre le bilan, puis **Comptes-rendus → Reprendre la génération**. Seul le lot ou passage en cours lors de l’interruption est à refaire. Une modification de la transcription, du profil de voix ou du modèle déclenche une nouvelle génération. Le point de reprise reste dans le dossier privé de la séance jusqu’à l’écriture des brouillons.

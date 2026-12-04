@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { loadCheckpoint } from './chronicle-progress.js';
 import { transcriptSource, transcriptRevision } from './review.js';
 
 function digest(value: string) {
@@ -21,6 +22,7 @@ function localRead(directory: string, name: string) {
 type Document = { text: string; approvedAt?: string };
 type Documents = Record<'facts' | 'story', Document>;
 interface Draft {
+  generationId?: string;
   chronique: string;
   faits: { kind: string; fact: string; sources: number[] }[];
   segments: { id: number; startMs: number }[];
@@ -33,8 +35,13 @@ function reportState(campaign: string, id: string) {
   const { directory } = input;
   const source = transcriptRevision(directory, input.segments);
   const raw = localRead(directory, 'chronicle.json');
-  if (!raw) return { directory, corrections: source.corrected, report: null };
-  const draft: Draft = JSON.parse(raw);
+  const draft: Draft | undefined = raw ? JSON.parse(raw) : undefined;
+  const pending = loadCheckpoint(directory);
+  const progress = pending && pending.generationId !== draft?.generationId ? {
+    completedBatches: pending.completedBatches, batchCount: pending.batchCount,
+    completedPassages: pending.completedPassages, stale: pending.transcriptRevision !== source.revision,
+  } : undefined;
+  if (!raw || !draft) return { directory, corrections: source.corrected, progress, report: null };
   const draftId = digest(raw);
   const name = 'report-review-' + draftId + '.json';
   const review = localRead(directory, name);
@@ -43,15 +50,15 @@ function reportState(campaign: string, id: string) {
       ' [répliques ' + f.sources.join(', ') + ']').join('\n') || 'Aucun fait de jeu relevé.' },
     story: { text: draft.chronique },
   };
-  return { directory, corrections: source.corrected, report: {
+  return { directory, corrections: source.corrected, progress, report: {
     draftId, version: digest(JSON.stringify(docs)), stale: draft.transcriptRevision !== source.revision,
     corrections: draft.corrections, docs, sources: draft.segments.map(s => ({ id: s.id, startMs: s.startMs })), name,
   }};
 }
 
 export function readReports(campaign: string, id: string) {
-  const { corrections, report } = reportState(campaign, id);
-  return { corrections, report };
+  const { corrections, progress, report } = reportState(campaign, id);
+  return { corrections, progress, report };
 }
 
 export function saveReport(campaign: string, id: string, input: {

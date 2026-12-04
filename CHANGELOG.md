@@ -35,3 +35,5 @@
 - Profil générique Nilo fourni au premier démarrage, avec sa voix, son avatar et sa bannière.
 
 - Génération locale et validation indépendante du compte-rendu factuel et de la chronique dans la régie, avec des liens vers les répliques sources.
+
+- Sauvegarde des lots et des passages de chronique pour reprendre après une interruption.

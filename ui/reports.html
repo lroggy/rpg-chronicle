@@ -46,13 +46,16 @@ function render(){
   const report=data?.report;
   const running=!!data?.job?.running;
   el('generate').disabled=pending||!data||data.busy;
-  el('generate').textContent=report?'Régénérer les brouillons':'Générer les brouillons';
+  const progress=data?.progress;
+  el('generate').textContent=progress&&!progress.stale?'Reprendre la génération':report?'Régénérer les brouillons':'Générer les brouillons';
   el('documents').hidden=!report;
   el('stale').hidden=!report?.stale;
   el('sources').parentElement.hidden=!!report?.stale;
   const corrections=report?.corrections??data?.corrections??0;
   const source=corrections===0?'Transcription sans correction enregistrée':corrections+' réplique(s) corrigée(s)';
-  el('status').textContent=data?.job?.progress || (data?.busy?'Une session ou un traitement est en cours.':'');
+  const saved=progress?(progress.stale?'La transcription a changé. La prochaine génération repartira du début.':
+    progress.completedBatches+' lot(s) sur '+progress.batchCount+' et '+progress.completedPassages+' passage(s) sauvegardés.'):'';
+  el('status').textContent=[data?.job?.progress || (data?.busy?'Une session ou un traitement est en cours.':''),saved].filter(Boolean).join(' · ');
   el('source').textContent=data?source+'.':'';
   if(!report)return;
   for(const kind of kinds){
@@ -89,7 +92,7 @@ async function refresh(force=false){
 }
 el('generate').onclick=async()=>{
   if(pending)return;
-  if(data.report&&!confirm('Créer deux nouveaux brouillons ? Les textes déjà enregistrés resteront sur le PC. Vérifie que tes retouches sont enregistrées.'))return;
+  if(data.report&&(!data.progress||data.progress.stale)&&!confirm('Créer deux nouveaux brouillons ? Les textes déjà enregistrés resteront sur le PC. Vérifie que tes retouches sont enregistrées.'))return;
   pending=true;el('error').textContent='';render();
   try{await api('/reports-generate',{});await refresh()}
   catch(error){el('error').textContent=error.message}

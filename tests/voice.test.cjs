@@ -653,3 +653,75 @@ test('la régie génère depuis un transcript brut puis valide les documents sé
     } finally {server.close();server.closeAllConnections()}
   `,directory()]);
 });
+
+test('une génération reprend après deux arrêts de processus, pendant les faits puis la chronique', () => {
+  run(['--input-type=module','-e', `
+    import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
+    import {spawnSync} from 'node:child_process';
+    import assert from 'node:assert/strict';
+    import {readReports} from './dist/voice/reports.js';
+    const base=process.argv[1], campaign='generique';
+    const id='00000000-0000-4000-8000-000000000005';
+    const dir=base+'/data/'+campaign+'/'+id;
+    const speakerId='10000000000000001';
+    mkdirSync(dir,{recursive:true});
+    const config=base+'/voice.json';
+    writeFileSync(config,JSON.stringify({campaign,chronicle:{model:'fictif'}}));
+    const input={campaign,sessionId:id,speakers:[speakerId],segments:Array.from({length:25},(_,i)=>({
+      speakerId,startMs:i*1000,endMs:i*1000+500,text:'Réplique fictive '+(i+1)
+    }))};
+    const source=dir+'/transcript.json';
+    writeFileSync(source,JSON.stringify(input));
+    const childScript=${JSON.stringify(`
+      import {chronicle} from './dist/voice/chronicle.js';
+      const [base,config,id,mode]=process.argv.slice(1);
+      process.chdir(base);
+      globalThis.fetch=async (url,options)=>{
+        if(url.endsWith('/show'))return Response.json({modified_at:'2026-01-01'});
+        const request=JSON.parse(JSON.parse(options.body).messages[1].content);
+        if(request.segments){
+          const index=request.segments[0].id;
+          console.log('faits '+index);
+          if(mode==='facts'&&index===25)process.exit(41);
+          return Response.json({message:{content:JSON.stringify({faits:request.segments.slice(0,8).map(s=>({
+            kind:'événement',fact:'Fait '+s.id,sources:[s.id]
+          }))})}});
+        }
+        const index=request.faits[0].sources[0];
+        console.log('chronique '+index);
+        if(mode==='story'&&index===25)process.exit(42);
+        return Response.json({message:{content:'Passage '+index}});
+      };
+      await chronicle(config,id);
+    `)};
+    const attempt=mode=>spawnSync(process.execPath,['--input-type=module','-e',childScript,base,config,id,mode],{encoding:'utf8'});
+    const first=attempt('facts');
+    assert.equal(first.status,41,first.stderr);
+    const repo=process.cwd();
+    process.chdir(base);
+    assert.deepEqual(readReports(campaign,id).progress,{completedBatches:1,batchCount:2,completedPassages:0,stale:false});
+    input.segments[0].text='Texte modifié';
+    writeFileSync(source,JSON.stringify(input));
+    assert.equal(readReports(campaign,id).progress.stale,true);
+    input.segments[0].text='Réplique fictive 1';
+    writeFileSync(source,JSON.stringify(input));
+    process.chdir(repo);
+    const second=attempt('story');
+    assert.equal(second.status,42,second.stderr);
+    assert.doesNotMatch(second.stdout,/faits 1(?:\\s|$)/);
+    assert.match(second.stdout,/chronique 1/);
+    const checkpoint=JSON.parse(readFileSync(dir+'/chronicle-progress.json','utf8'));
+    assert.equal(checkpoint.completedBatches,2);
+    assert.equal(checkpoint.completedPassages,1);
+    const third=attempt('done');
+    assert.equal(third.status,0,third.stderr);
+    assert.doesNotMatch(third.stdout,/faits |chronique 1(?:\\s|$)/);
+    assert.match(third.stdout,/chronique 25/);
+    process.chdir(base);
+    assert.equal(existsSync(dir+'/chronicle-progress.json'),false);
+    const draft=JSON.parse(readFileSync(dir+'/chronicle.json','utf8'));
+    assert.equal(draft.faits.length,9);
+    assert.equal(draft.chronique,'Passage 1\\n\\nPassage 25');
+    assert.equal(readReports(campaign,id).progress,undefined);
+  `,directory()]);
+});
