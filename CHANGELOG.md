@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Coupure automatique du son local de l’onglet pendant sa diffusion sur Discord.
+
 - Bloc Ambiance intégré à la régie pour lire des vidéos YouTube sur le PC et diffuser le son d’un onglet Chrome ou Edge vers le salon vocal du bot.
 
 - Bloc IA locale et GPU dans la régie, avec modèles Ollama chargés, avancement de Whisper et mesures NVIDIA.

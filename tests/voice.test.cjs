@@ -479,6 +479,57 @@ test('Ambiance ouvre et ferme uniquement le lecteur officiel pour les URL vidéo
   }
 });
 
+test('Ambiance démarre Discord uniquement avec le son local coupé et libère l’onglet à l’arrêt', async () => {
+  const { runInNewContext } = require('node:vm');
+  const { AbortController, AbortSignal } = globalThis;
+  const script = readFileSync(join(__dirname, '../ui/ambiance.js'), 'utf8').split('const startButton')[1];
+  const elements = new Map();
+  const el = (id) => {
+    if (!elements.has(id)) elements.set(id, {});
+    return elements.get(id);
+  };
+  const requests = [];
+  let muted = false;
+  let released = 0;
+  const video = { getSettings: () => ({ displaySurface: 'browser' }), stop() { released++; } };
+  const audio = { getSettings: () => ({ suppressLocalAudioPlayback: muted }), stop() { released++; } };
+  const globals = {
+    AbortController, AbortSignal,
+    document: { getElementById: el },
+    window: { addEventListener() {}, AudioWorkletNode: true },
+    setInterval() {},
+    navigator: { mediaDevices: { async getDisplayMedia(options) {
+      expect(options.audio).toEqual({ suppressLocalAudioPlayback: true, restrictOwnAudio: false });
+      return { getVideoTracks: () => [video], getAudioTracks: () => [audio], getTracks: () => [video, audio] };
+    } } },
+    AudioContext: class {
+      audioWorklet = { addModule() {} };
+      createMediaStreamSource() { return { connect: node => node }; }
+      async resume() {}
+      async close() {}
+    },
+    AudioWorkletNode: class { port = {}; connect() {} },
+    MediaStream: class {},
+    async fetch(path) {
+      requests.push(path);
+      return { ok: true, json: async () => path === '/ambiance/status'
+        ? { ready: true, session: 'session', channel: 'Général' } : { id: 'flux' } };
+    },
+  };
+  await runInNewContext('const startButton' + script + '\nupdateTarget()', globals);
+  await el('broadcastStart').onclick();
+  expect(el('broadcastError').textContent).toMatch(/son local/);
+  expect(requests).not.toContain('/ambiance/start?session=session');
+  expect(released).toBe(2);
+  muted = true;
+  await el('broadcastStart').onclick();
+  expect(requests).toContain('/ambiance/start?session=session');
+  expect(el('broadcastStatus').textContent).toMatch(/son local coupé/);
+  el('broadcastStop').onclick();
+  expect(requests).toContain('/ambiance/stop?id=flux');
+  expect(released).toBe(4);
+});
+
 test('Ambiance encode le PCM en paquets Opus et isole les anciens partages', () => {
   run(['--input-type=module', '-e', `
     import { ambiance } from './dist/voice/ambiance.js';

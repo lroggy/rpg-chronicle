@@ -24,7 +24,7 @@ Renseigne `RPG_YOUTUBE_CLIENT_ID` et `RPG_YOUTUBE_CLIENT_SECRET` dans le fichier
 
 ## Diffuser une ambiance dans Discord
 
-Fais rejoindre le salon par le bot sélectionné dans la régie. Il lui faut la permission **Parler** dans ce salon. Ouvre **Ambiance** dans Chrome ou Edge, puis clique sur **Diffuser un onglet sur Discord**. Sélectionne l’onglet où joue un son que tu peux diffuser et coche **Partager l’audio de l’onglet**. Le navigateur peut continuer à jouer le son sur le PC. Le bot envoie l’audio au même salon que celui où il enregistre les voix. La régie ne transmet aucune image et ne sauvegarde pas le flux partagé.
+Fais rejoindre le salon par le bot sélectionné dans la régie. Il lui faut la permission **Parler** dans ce salon. Ouvre **Ambiance** dans Chrome ou Edge, puis clique sur **Diffuser un onglet sur Discord**. Sélectionne l’onglet où joue un son que tu peux diffuser et coche **Partager l’audio de l’onglet**. Pendant le partage, la lecture locale de cet onglet est coupée et le bot diffuse son audio dans le salon. À l’arrêt du partage, le son de l’onglet revient sur le PC. La régie ne transmet aucune image et ne sauvegarde pas le flux partagé.
 
 Clique sur **Arrêter la diffusion**, arrête le partage dans le navigateur ou ferme l’onglet de la régie pour couper le son côté Discord. La pause de la capture vocale laisse la diffusion en cours. En cas de coupure vocale, lance un nouveau partage après la reconnexion.
 

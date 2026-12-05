@@ -76,7 +76,7 @@ let broadcast = null;
 function render() {
   startButton.disabled = !supported || !target?.ready || selecting || Boolean(broadcast);
   stopButton.hidden = !broadcast;
-  status.textContent = broadcast ? 'Diffusion vers ' + broadcast.channel :
+  status.textContent = broadcast ? 'Diffusion vers ' + broadcast.channel + ' · son local coupé' :
     selecting ? 'Choisis l’onglet à partager dans le navigateur.' :
     !supported ? 'La capture audio d’onglet est indisponible dans ce navigateur.' :
     target?.ready ? 'Salon Discord · ' + target.channel : 'Fais rejoindre un salon vocal au bot depuis la régie.';
@@ -136,13 +136,16 @@ startButton.onclick = async () => {
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
       video: { displaySurface: 'browser' },
-      audio: { suppressLocalAudioPlayback: false, restrictOwnAudio: false },
+      audio: { suppressLocalAudioPlayback: true, restrictOwnAudio: false },
       preferCurrentTab: true, systemAudio: 'exclude', monitorTypeSurfaces: 'exclude', surfaceSwitching: 'exclude',
     });
     const [video] = stream.getVideoTracks();
     const [audio] = stream.getAudioTracks();
     if (video?.getSettings().displaySurface !== 'browser' || !audio) {
       throw new Error('Sélectionne un onglet et coche le partage de l’audio.');
+    }
+    if (audio.getSettings().suppressLocalAudioPlayback !== true) {
+      throw new Error('Le navigateur n’a pas coupé le son local. Réessaie dans Chrome ou Edge à jour.');
     }
     context = new AudioContext({ sampleRate: 48000 });
     await context.audioWorklet.addModule('/ambiance-worklet.js');
