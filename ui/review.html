@@ -4,38 +4,33 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Relecture · RPG Chronicle</title>
+<link rel="stylesheet" href="/studio.css">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#202e29;font:16px/1.5 system-ui,sans-serif}
-main{width:min(920px,100%);margin:4vh auto;padding:24px}header{border-bottom:2px solid #2f473a;margin-bottom:20px}
-h1{font:500 38px Georgia,serif;margin:0 0 12px}h2{font:500 25px Georgia,serif;margin:0 0 12px}
-button,textarea,input,select{font:inherit;color:inherit;border:1px solid #798479;border-radius:6px;background:white;padding:8px 12px}
-button:not(:disabled){cursor:pointer}.primary{color:white;background:#264b3e}
-.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
-article{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px;margin:20px 0}
-input{margin:4px 0 10px;width:min(360px,100%)}form label{display:block}
-textarea{width:100%;min-height:100px;display:block;margin:6px 0}audio{display:block;width:100%;margin:12px 0}
+.bar{margin:12px 0}
+input:not([type=checkbox]){margin:4px 0 10px;width:min(360px,100%)}
+textarea{min-height:100px;margin:6px 0}audio{display:block;width:100%;margin:12px 0}
 ol{list-style:none;padding:0}
-.turn{margin:0 0 16px;padding:12px clamp(8px,2vw,16px);border:1px solid #ccd1c6;border-left:5px solid var(--speaker);border-radius:8px;background:#fffdf7}
+.turn{margin:0 0 16px;padding:12px clamp(8px,2vw,16px);border-left:5px solid var(--speaker)}
 .turn-heading{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin:0 4px 6px}
 .turn-heading h2{margin:0;font:650 1.05rem/1.4 system-ui,sans-serif}
 .turn-heading small{font-variant-numeric:tabular-nums}
-.line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:6px;border-top:1px solid #e4e6dc;padding:4px 0}
+.line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:6px;border-top:1px solid var(--line);padding:4px 0}
 input[type=checkbox]{width:auto;margin:0}.line input[type=checkbox]{margin:12px 2px}
 .line button{padding:5px 8px}
 .line .segment-text{width:100%;text-align:left;border-color:transparent;background:transparent;overflow-wrap:anywhere}
-.line .segment-text:not(:disabled):hover{background:#edf1e8}
-.line .segment-text[aria-current=true]{background:#e4ece4;outline:1px solid #264b3e}
-.line small{display:block;color:#46584d;font-variant-numeric:tabular-nums}
-.line[data-disposition=excluded] .segment-text,.line[data-disposition=deleted] .segment-text{color:#506158}
+.line .segment-text:not(:disabled):hover{background:var(--hover);box-shadow:none}
+.line .segment-text[aria-expanded=true]{background:var(--field);border-color:var(--action)}
+.line small{display:block;font-variant-numeric:tabular-nums}
+.line[data-disposition=excluded] .segment-text,.line[data-disposition=deleted] .segment-text{color:var(--muted)}
 .line .listen{margin-top:4px;font-size:.875rem}
-li article{margin:6px 0 10px 21px;padding:clamp(10px,2vw,20px)}
-.danger{color:#8e2022}small{color:#506158}#error{color:#9b2326}
+li article{margin:6px 0 10px 21px;padding:clamp(10px,2vw,20px);background:var(--page);overflow-wrap:anywhere}
 </style>
 </head>
 <body><main>
-<header><small>RPG Chronicle · <span id="campaign"></span></small><h1>Relire la transcription</h1></header>
+<header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1>Relire la transcription</h1></div>
+<a class="button-link" href="/">Régie vocale</a></header>
 <p id="error" role="alert"></p>
-<article id="editor" hidden>
+<article id="editor" class="panel" hidden>
 <h2 id="selection"></h2>
 <audio id="audio" controls preload="none"></audio>
 <small id="audioError" role="status"></small>
@@ -84,7 +79,7 @@ const pageSize=12;
 const editor=el('editor'), editorHome=editor.parentElement;
 let segments=[], page=0, selected, editorOpen=false, saving=false, selectionAnchor;
 const checked=new Set(), rows=new Map(), turnRows=new Map(), speakerColors=new Map();
-const palette=['#2e6652','#974737','#355e91','#805520','#763f7d','#386679','#67732e'];
+const palette=Array.from({length:8},(_,i)=>'var(--speaker-'+(i+1)+')');
 const tagNames={'hors-jeu':'Hors-jeu',rp:'Parole en personnage',action:'Action',mj:'Interaction MJ','règles':'Règles'};
 el('campaign').textContent=query.get('campaign')||'';
 function timestamp(ms){
@@ -165,7 +160,7 @@ function turnRow(turn){
   if(!entry){
     const row=document.createElement('li'), header=document.createElement('div'), group=document.createElement('ol');
     const name=document.createElement('h2'), time=document.createElement('small');
-    row.className='turn';header.className='turn-heading';
+    row.className='turn panel';header.className='turn-heading';
     header.append(name,time);row.append(header,group);
     entry={row,name,time,group};turnRows.set(turn.id,entry);
   }

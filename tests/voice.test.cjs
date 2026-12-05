@@ -515,7 +515,7 @@ test('la régie supprime uniquement une session locale confirmée et inactive', 
     try {
       assert.equal((await post({command:'select',campaign:'nuit'})).status,200);
       const html=await (await fetch(origin)).text();
-      assert.match(html,/id="reviewTranscript" class="report-link primary"/);
+      assert.match(html,/id="reviewTranscript" class="[^"]*primary[^"]*"/);
       assert.match(html,/>Texte brut<small>Dialogue horodaté/);
       assert.match(html,/id="reportFooter"[^>]*><button[^>]*>Supprimer la session/);
       assert.equal((await remove({},'http://example.test')).status,404);
@@ -741,11 +741,18 @@ test('dialogue lisible : regroupe les fragments contigus et conserve les changem
     import assert from 'node:assert/strict';
     import {dialogueBlocks} from './dist/voice/dialogue.js';
     const part=(speakerId,startMs,endMs,text)=>({speakerId,startMs,endMs,text});
-    const input=[part('a',0,1000,'Au bord'),part('a',1020,1500,'du lac.'),
-      part('a',1510,2000,'Un appel'),part('b',1900,2200,'Pardon'),
-      part('a',2210,2500,'répondit'),part('a',4000,4200,'Plus loin')];
-    assert.deepEqual(dialogueBlocks(input),[part('a',0,2000,'Au bord du lac. Un appel'),...input.slice(3)]);
+    const input=[part('a',0,1000,'Au bord'),part('a',3100,3500,'du lac.'),
+      part('a',4700,5000,'Un appel'),part('b',4900,5100,'Pardon'),
+      part('a',5210,5500,'répondit.'),part('a',7100,7300,'Plus loin')];
+    assert.deepEqual(dialogueBlocks(input),[part('a',0,5000,'Au bord du lac. Un appel'),...input.slice(3)]);
     assert.equal(input[0].text,'Au bord');
+    const long='Un long discours '.repeat(60).trim();
+    assert.deepEqual(dialogueBlocks([part('a',0,62000,long),part('a',64000,68000,'se poursuit.')]),
+      [part('a',0,68000,long+' se poursuit.')]);
+    assert.equal(dialogueBlocks([part('a',0,60000,'La phrase est terminée.'),part('a',60500,61000,'Autre phrase.')]).length,2);
+    assert.equal(dialogueBlocks([part('a',0,4000,long+'.'),part('a',4500,5000,'Autre phrase.')]).length,2);
+    assert.equal(dialogueBlocks([part('a',0,1000,'Au bord'),{...part('b',1400,1500,'Pardon'),hidden:true},
+      part('a',1700,2000,'du lac.')]).length,2);
   `]);
 });
 
@@ -834,6 +841,12 @@ test('une installation neuve ouvre la régie avec Nilo sans identifiants Discord
         botChoices:[{id:'nilo',label:'Nilo'}],needsSetup:true}]);
       const channels=await fetch(origin+'/channels?campaign=generique');
       assert.match((await channels.json()).error,/Configurer le bot/);
+      for (const route of ['/','/review','/reports','/transcript-view']) {
+        assert.ok((await (await fetch(origin+route)).text()).includes('href="/studio.css"'));
+      }
+      const style=await fetch(origin+'/studio.css');
+      assert.ok(style.headers.get('content-type').startsWith('text/css'));
+      assert.ok((await style.text()).includes('color-scheme: dark'));
     } finally {server.close();server.closeAllConnections()}
   `,directory()]);
 });

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dialogue horodaté · RPG Chronicle</title>
+<link rel="stylesheet" href="/studio.css">
+<style>pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-variant-numeric:tabular-nums}</style>
+</head>
+<body><main>
+<header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1>Dialogue horodaté</h1></div>
+<div class="bar"><a class="button-link" href="/">Régie vocale</a><a class="button-link" id="review">Relire et corriger</a>
+<a class="button-link primary" id="download" download="transcript.txt">Télécharger le texte</a></div></header>
+<p id="status" role="status">Chargement du dialogue…</p>
+<p id="error" role="alert"></p>
+<pre id="dialogue" class="panel" hidden></pre>
+</main><script>
+const el=id=>document.getElementById(id);
+const query=new URLSearchParams(location.search);
+el('campaign').textContent=query.get('campaign')||'';
+el('review').href='/review?'+query;
+el('download').href='/transcript?'+query;
+async function load(){
+  try{
+    const response=await fetch(el('download').href);
+    if(!response.ok)throw Error((await response.json()).error||'Dialogue indisponible.');
+    el('dialogue').textContent=await response.text();
+    el('dialogue').hidden=false;
+  }catch(error){el('error').textContent=error.message}
+  finally{el('status').textContent=''}
+}
+void load();
+</script></body></html>

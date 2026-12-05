@@ -80,7 +80,9 @@ Clique sur **Écouter** pour lire un segment sur sa piste, ou sur son texte pour
 
 Si une nouvelle transcription change le texte, la position ou les horodatages d’une réplique, la correction précédente ne lui est pas réattribuée automatiquement.
 
-Dans **Texte brut**, le regroupement des fragments rapprochés tient compte de la ponctuation et des écarts entre les horodatages. Le JSON conserve les segments du modèle pour retrouver les extraits précis. Sur les pistes longues, le traitement utilise aussi des fenêtres d’environ cinq minutes. Il cherche un silence près de la limite et peut couper dans la parole si aucun silence n’est trouvé.
+Dans **Texte brut**, la même voix peut enchaîner des phrases séparées par un écart horodaté allant jusqu’à 1,5 s. Le bloc vise au plus 60 s et 900 caractères. Ces limites de présentation s’appliquent en fin de phrase. Si la phrase semble continuer, le regroupement accepte jusqu’à 3,2 s d’écart et peut dépasser ces limites.
+
+Lors d’une nouvelle transcription, le worker recolle aussi les fragments d’une phrase inachevée jusqu’à 3,2 s d’écart, dans la limite de 120 s et 4 000 caractères par segment fusionné. Une autre voix empêche la fusion. Une pause plus longue ou une ponctuation mal reconnue peut encore créer une coupure. La relecture des anciennes séances garde les répliques déjà transcrites et leurs repères. Sur les pistes longues, le worker cherche un silence près de la limite de ses fenêtres d’environ cinq minutes.
 
 ### Afficher les personnages et les PNJ
 

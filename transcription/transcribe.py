@@ -72,9 +72,19 @@ def transcription_terms(options, campaign_lexicon, general_lexicon):
     return list(names.values()), aliases, hotwords
 
 
+SENTENCE_END = re.compile(r"""[.!?…][»”"'’)\]]*\s*$""")
+CONTINUATION_GAP_MS = 3200
+MAX_SEGMENT_MS = 120000
+MAX_SEGMENT_CHARS = 4000
+
+
 def split_on_silence(item):
     words = getattr(item, "words", None) or []
-    boundaries = [i for i in range(1, len(words)) if words[i].start - words[i - 1].end >= 1.2]
+    boundaries = []
+    for i in range(1, len(words)):
+        gap = round((words[i].start - words[i - 1].end) * 1000)
+        if gap > CONTINUATION_GAP_MS or (gap >= 1200 and SENTENCE_END.search(words[i - 1].word)):
+            boundaries.append(i)
     if not boundaries:
         return [(item.start, item.end, item.text.strip())]
     edges = [0, *boundaries, len(words)]
@@ -82,6 +92,23 @@ def split_on_silence(item):
         (words[first].start, words[last - 1].end, "".join(word.word for word in words[first:last]).strip())
         for first, last in zip(edges, edges[1:])
     ]
+
+
+def join_sentence_fragments(segments):
+    joined = []
+    for segment in segments:
+        current = joined[-1] if joined else None
+        if (current and current["speakerId"] == segment["speakerId"]
+                and -250 <= segment["startMs"] - current["endMs"] <= CONTINUATION_GAP_MS
+                and not SENTENCE_END.search(current["text"])
+                and "amara.org" not in (current["text"] + " " + segment["text"]).casefold()
+                and max(current["endMs"], segment["endMs"]) - current["startMs"] <= MAX_SEGMENT_MS
+                and len(current["text"]) + 1 + len(segment["text"]) <= MAX_SEGMENT_CHARS):
+            current["text"] += " " + segment["text"]
+            current["endMs"] = max(current["endMs"], segment["endMs"])
+        else:
+            joined.append(dict(segment))
+    return joined
 
 
 def audio_windows(track, seconds=300):
@@ -139,13 +166,15 @@ def transcribe_session(directory, model, metadata, lexicon, aliases=None, hotwor
                 for start, end, text in split_on_silence(item):
                     if not text:
                         continue
-                    corrected = correct(text)
-                    segment = dict(speakerId=track.stem, startMs=offset + round(start * 1000),
-                                   endMs=offset + round(end * 1000), text=corrected)
-                    if corrected != text:
-                        segment["rawText"] = text
-                    segments.append(segment)
+                    segments.append(dict(speakerId=track.stem, startMs=offset + round(start * 1000),
+                                         endMs=offset + round(end * 1000), text=text))
     segments.sort(key=lambda s: (s["startMs"], s["endMs"], s["speakerId"]))
+    segments = join_sentence_fragments(segments)
+    for segment in segments:
+        raw_text = segment["text"]
+        segment["text"] = correct(raw_text)
+        if segment["text"] != raw_text:
+            segment["rawText"] = raw_text
     result = dict(schemaVersion=1, **metadata, language="fr", timeOrigin="session",
                   speakers=[p.stem for p in tracks], segments=segments)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory,

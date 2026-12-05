@@ -193,7 +193,7 @@ export async function audioExcerpt(campaign: string, id: string, index: number) 
       throw new Error('Format de piste inattendu');
     }
     const start = Math.max(0, segment.startMs - 350);
-    const end = Math.min(segment.endMs + 350, start + 40000);
+    const end = Math.min(segment.endMs + 350, start + 121000);
     const length = Math.min(Math.floor((await track.stat()).size - 44), header.readUInt32LE(40), end * 96) - start * 96;
     if (length <= 0) throw new Error('Aucun audio à cet horodatage');
     const pcm = Buffer.alloc(length - length % 2);

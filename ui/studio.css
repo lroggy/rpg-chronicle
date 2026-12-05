@@ -1,0 +1,55 @@
+:root {
+  color-scheme: dark;
+  --page: #151c21;
+  --paper: #1d252b;
+  --field: #26323a;
+  --hover: #34444e;
+  --ink: #f3f5f6;
+  --muted: #becbd3;
+  --line: #485862;
+  --action: #aedec7;
+  --action-ink: #17392c;
+  --alarm: #ff9e9d;
+  --speaker-1: #62bd95;
+  --speaker-2: #e68865;
+  --speaker-3: #85a9ed;
+  --speaker-4: #d5aa57;
+  --speaker-5: #bc87d0;
+  --speaker-6: #72bdcd;
+  --speaker-7: #b2c26c;
+  --speaker-8: #e48eae;
+}
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif }
+main { width: min(1120px, 100%); margin: auto; padding: clamp(16px, 4vw, 48px) }
+header { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px }
+h1 { margin: 0; font: 600 clamp(28px, 5vw, 42px)/1.1 system-ui, sans-serif }
+h2 { font-size: 1.04rem; line-height: 1.35; margin: 0 0 12px }
+h3 { font-size: .98rem; margin: 0 0 12px }
+.bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.panel { min-width: 0; padding: clamp(14px, 2.4vw, 22px); background: var(--paper); border: 1px solid var(--line); border-radius: 10px }
+label { display: block; margin-bottom: 6px }
+small { color: var(--muted) }
+a { color: var(--action); text-underline-offset: .15em }
+button, select, textarea, input:not([type=checkbox]), .button-link {
+  font: inherit;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: inherit;
+  max-width: 100%;
+}
+textarea { display: block; width: 100%; resize: vertical }
+input[type=checkbox] { accent-color: var(--action) }
+button:not(:disabled), summary { cursor: pointer }
+button:disabled, select:disabled { opacity: .5 }
+.button-link { display: inline-block; text-decoration: none }
+.primary { background: var(--action); color: var(--action-ink); border-color: var(--action); font-weight: 650 }
+.danger { color: var(--alarm); border-color: #a76465 }
+button:not(:disabled):hover, .button-link:hover { border-color: var(--action); box-shadow: 0 0 0 1px var(--action) }
+:is(a, button, select, input, textarea, summary):focus-visible { outline: 2px solid var(--action); outline-offset: 3px }
+[role=alert], #stale { color: var(--alarm) }
+:is([role=alert], [role=status]):empty { display: none }

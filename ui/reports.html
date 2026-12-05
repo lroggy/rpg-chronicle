@@ -4,30 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Comptes-rendus · RPG Chronicle</title>
+<link rel="stylesheet" href="/studio.css">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#202e29;font:16px/1.5 system-ui,sans-serif}
-main{width:min(950px,100%);margin:4vh auto;padding:24px}header{border-bottom:2px solid #2f473a;margin-bottom:20px}
-h1,h2{font-family:Georgia,serif;font-weight:500;margin:0 0 12px}h1{font-size:38px}h2{font-size:25px}
-.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
-a{color:#264b3e}button,textarea{font:inherit;color:inherit;padding:8px 12px;border:1px solid #798479;border-radius:6px;background:white}
-button:not(:disabled){cursor:pointer}.primary{background:#264b3e;color:white}
-article{background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px;padding:20px;margin:18px 0}
-textarea{width:100%;min-height:220px;resize:vertical}small{color:#506158}#error,#stale{color:#9b2326}
+.bar{margin:12px 0}
+.panel{margin:16px 0}
+textarea{min-height:220px}
 .sources{display:flex;flex-wrap:wrap;gap:4px 14px;padding-top:8px}
 </style>
 </head>
 <body><main>
-<header><small>RPG Chronicle · <span id="campaign"></span></small><h1>Comptes-rendus</h1></header>
+<header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1>Comptes-rendus</h1></div>
+<a class="button-link" href="/">Régie vocale</a></header>
 <div class="bar"><button id="generate" class="primary">Générer les brouillons</button><a id="review">Relire la transcription</a></div>
 <p id="status" role="status"></p><small id="source"></small><p id="error" role="alert"></p><p id="stale" hidden>La transcription a changé depuis cette génération. Régénère les brouillons avant de les valider.</p>
 <div id="documents" hidden>
-<article><h2><label for="facts">Compte-rendu factuel</label></h2>
+<article class="panel"><h2><label for="facts">Compte-rendu factuel</label></h2>
 <textarea id="facts"></textarea><div class="bar"><button id="factsSave">Enregistrer</button><button id="factsApprove" class="primary">Valider le compte-rendu</button><small id="factsStatus"></small></div>
 <details><summary>Repères des répliques citées</summary><div id="sources" class="sources"></div></details></article>
-<article><h2><label for="story">Chronique</label></h2>
+<article class="panel"><h2><label for="story">Chronique</label></h2>
 <textarea id="story"></textarea><div class="bar"><button id="storySave">Enregistrer</button><button id="storyApprove" class="primary">Valider la chronique</button><small id="storyStatus"></small></div></article>
 </div>
-<article id="notion" hidden><h2>Publication Notion</h2>
+<article id="notion" class="panel" hidden><h2>Publication Notion</h2>
 <p id="notionStatus"></p><div class="bar"><button id="publish" class="primary">Publier sur Notion</button>
 <a id="notionLink" target="_blank" rel="noopener" hidden>Ouvrir la page Notion</a></div></article>
 </main><script>

@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from transcribe import name_corrector, split_on_silence, transcribe_session, transcription_terms
+from transcribe import join_sentence_fragments, name_corrector, split_on_silence, transcribe_session, transcription_terms
 
 
 class TranscriptionTest(unittest.TestCase):
@@ -24,6 +24,30 @@ class TranscriptionTest(unittest.TestCase):
             word(2.2, 2.5, " Puis"), word(2.6, 3.1, " oui."),
         ])
         self.assertEqual(split_on_silence(item), [(0, .5, "Va bien."), (2.2, 3.1, "Puis oui.")])
+        item.words[1].word = " bien"
+        item.text = "Va bien Puis oui."
+        self.assertEqual(split_on_silence(item), [(0, 3.1, item.text)])
+
+    def test_incomplete_sentences_join_across_model_boundaries(self):
+        def segment(speaker, start, end, text):
+            return dict(speakerId=speaker, startMs=start, endMs=end, text=text)
+
+        fragments = [
+            segment("a", 0, 1000, "Sur le chemin"),
+            segment("a", 3500, 4000, "nous avons"),
+            segment("a", 4600, 5000, "attendu."),
+            segment("a", 5300, 6000, "Ensuite nous avons"),
+            segment("b", 5500, 6500, "Pardon ?"),
+            segment("a", 6600, 8000, "traversé la rivière."),
+        ]
+        self.assertEqual(join_sentence_fragments(fragments), [
+            segment("a", 0, 5000, "Sur le chemin nous avons attendu."), *fragments[3:],
+        ])
+        self.assertEqual(fragments[0]["text"], "Sur le chemin")
+        self.assertEqual(len(join_sentence_fragments([
+            segment("a", 0, 1500, "On entend"),
+            segment("a", 2000, 3500, "Sous-titres réalisés par Amara.org."),
+        ])), 2)
 
     def test_campaign_names_are_bounded_and_unambiguous(self):
         fix = name_corrector(["Aurore"], {"Haut Rore": "Aurore"})

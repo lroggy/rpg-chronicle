@@ -53,9 +53,10 @@ export async function dashboard(open = true) {
     };
   });
   let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
-  const html = readFileSync(new URL('../../ui/voice.html', import.meta.url));
-  const reviewHtml = readFileSync(new URL('../../ui/review.html', import.meta.url));
-  const reportsHtml = readFileSync(new URL('../../ui/reports.html', import.meta.url));
+  const pages = new Map([
+    ['/', 'voice.html'], ['/review', 'review.html'], ['/reports', 'reports.html'], ['/transcript-view', 'transcript.html'],
+  ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
+  const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
   const publishing = new Set<string>();
   let reportJob: { campaign: string; id: string; progress: string; running: boolean } | undefined;
   let session: VoiceControls | undefined;
@@ -70,12 +71,13 @@ export async function dashboard(open = true) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if ('http://' + req.headers.host !== origin) { res.writeHead(403).end(); return; }
     const url = new URL(req.url ?? '/', origin);
-    if (req.method === 'GET' && url.pathname === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+    const page = pages.get(url.pathname);
+    if (req.method === 'GET' && page) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page);
       return;
     }
-    if (req.method === 'GET' && ['/review','/reports'].includes(url.pathname)) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(url.pathname === '/review' ? reviewHtml : reportsHtml);
+    if (req.method === 'GET' && url.pathname === '/studio.css') {
+      res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' }).end(studio);
       return;
     }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -181,16 +183,17 @@ export async function dashboard(open = true) {
           else if (url.pathname === '/review-annotations') json(saveAnnotations(campaign, id, input));
           else json(saveCorrection(campaign, id, input));
         } else res.writeHead(404).end();
-      } else if (req.method === 'GET' && ['/sessions','/summary','/transcript'].includes(url.pathname)) {
+      } else if (req.method === 'GET' && url.pathname === '/transcript') {
+        const campaign = url.searchParams.get('campaign') ?? '';
+        if (!profiles.has(campaign)) throw new Error('Campagne indisponible');
+        const content = await transcript(campaign, url.searchParams.get('id') ?? '');
+        res.setHeader('Content-Type','text/plain; charset=utf-8');
+        res.end(content);
+      } else if (req.method === 'GET' && ['/sessions','/summary'].includes(url.pathname)) {
         if (!profile || url.searchParams.get('campaign') !== selected) throw new Error('Choisis la campagne');
         const id = url.searchParams.get('id') ?? '';
         if (url.pathname === '/sessions') json(await sessionList(selected));
-        else if (url.pathname === '/summary') json(await sessionSummary(selected,id));
-        else {
-          const content = await transcript(selected,id);
-          res.setHeader('Content-Type','text/plain; charset=utf-8');
-          res.end(content);
-        }
+        else json(await sessionSummary(selected,id));
       } else if (req.method === 'GET' && url.pathname === '/channels') {
         if (!profile || (url.searchParams.has('campaign') && url.searchParams.get('campaign') !== selected)) {
           throw new Error('Choisis la campagne');

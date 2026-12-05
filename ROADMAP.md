@@ -50,4 +50,6 @@ La publication Notion des deux textes approuvés est implémentée et vérifiée
 - [x] Associer les participants en vocal à leurs personnages depuis la régie.
 - [x] Proposer une adresse locale stable, avec port substituable en cas de conflit.
 - [x] Adopter le design Studio pour la régie vocale à la suite du choix parmi les [trois prototypes](docs/regie-designs.html).
+- [x] Appliquer Studio à la relecture, au dialogue horodaté et aux comptes-rendus.
+- [x] Donner la priorité aux fins de phrase lors du regroupement et recoller les fragments compatibles lors des nouvelles transcriptions.
 - [x] Écarter les crédits de sous-titres probables de la génération et signaler les répétitions à vérifier.

@@ -2,6 +2,9 @@
 
 ## Non publié
 
+- Thème Studio partagé par la régie, la relecture, le dialogue horodaté et les comptes-rendus.
+- Regroupement plus souple dans le dialogue et rapprochement des fragments de phrases inachevées lors des nouvelles transcriptions.
+
 - Repli de l’éditeur au second clic et sélection par plage avec Maj + clic dans la relecture.
 
 - Relecture structurée par tours de parole, avec correction et écoute séparées pour chaque segment.
