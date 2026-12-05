@@ -19,6 +19,7 @@ import { record } from './bot.js';
 import { machineStatus } from './runtime-status.js';
 import { youtubeAccount } from './youtube.js';
 import { ambianceChunk } from './ambiance.js';
+import { openAmbianceDesktop } from './ambiance-desktop.js';
 import type { VoiceControls } from './controls.js';
 
 function campaignProfile(path: string) {
@@ -60,10 +61,10 @@ export async function dashboard(open = true) {
   let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
   const pages = new Map([
     ['/', 'voice.html'], ['/review', 'review.html'], ['/reports', 'reports.html'], ['/transcript-view', 'transcript.html'],
-    ['/memory', 'memory.html'],
+    ['/memory', 'memory.html'], ['/ambiance/desktop', 'ambiance-desktop.html'],
   ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
-  const ambianceScripts = new Map(['ambiance.js', 'ambiance-worklet.js'].map(name =>
+  const ambianceScripts = new Map(['ambiance.js', 'ambiance-worklet.js', 'ambiance-desktop.js', 'ambiance-broadcast.js'].map(name =>
     ['/' + name, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const youtube = youtubeAccount();
   const publishing = new Set<string>();
@@ -125,6 +126,9 @@ export async function dashboard(open = true) {
         json(youtube.status());
       } else if (req.method === 'GET' && url.pathname === '/ambiance/status') {
         json(session?.ambiance.status() ?? null);
+      } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/ambiance/open-desktop') {
+        await openAmbianceDesktop(origin);
+        json({ ok: true });
       } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/ambiance/start') {
         const voice = session?.ambiance;
         if (!voice || voice.status().session !== url.searchParams.get('session')) throw new Error('Le salon actif a changé. Réessaie.');

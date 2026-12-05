@@ -482,7 +482,7 @@ test('Ambiance ouvre et ferme uniquement le lecteur officiel pour les URL vidéo
 test('Ambiance démarre Discord uniquement avec le son local coupé et libère l’onglet à l’arrêt', async () => {
   const { runInNewContext } = require('node:vm');
   const { AbortController, AbortSignal } = globalThis;
-  const script = readFileSync(join(__dirname, '../ui/ambiance.js'), 'utf8').split('const startButton')[1];
+  const script = readFileSync(join(__dirname, '../ui/ambiance-broadcast.js'), 'utf8');
   const elements = new Map();
   const el = (id) => {
     if (!elements.has(id)) elements.set(id, {});
@@ -495,7 +495,7 @@ test('Ambiance démarre Discord uniquement avec le son local coupé et libère l
   const audio = { getSettings: () => ({ suppressLocalAudioPlayback: muted }), stop() { released++; } };
   const globals = {
     AbortController, AbortSignal,
-    document: { getElementById: el },
+    document: { getElementById: (id) => id === 'desktopNavigate' ? null : el(id) },
     window: { addEventListener() {}, AudioWorkletNode: true },
     setInterval() {},
     navigator: { mediaDevices: { async getDisplayMedia(options) {
@@ -516,7 +516,7 @@ test('Ambiance démarre Discord uniquement avec le son local coupé et libère l
         ? { ready: true, session: 'session', channel: 'Général' } : { id: 'flux' } };
     },
   };
-  await runInNewContext('const startButton' + script + '\nupdateTarget()', globals);
+  await runInNewContext(script + '\nupdateTarget()', globals);
   await el('broadcastStart').onclick();
   expect(el('broadcastError').textContent).toMatch(/son local/);
   expect(requests).not.toContain('/ambiance/start?session=session');
@@ -595,7 +595,9 @@ test('Ambiance autorise une chaîne Google en lecture seule et refuse de rejouer
         new URLSearchParams({ state, code: 'one-time-code' }), { redirect: 'manual' });
       const status = async () => (await get('/youtube/account')).json();
       assert.match(await (await get('/')).text(), /Lire sur ce PC/);
-      assert.match(await (await get('/ambiance.js')).text(), /getDisplayMedia/);
+      assert.match(await (await get('/ambiance/desktop')).text(), /Diffuser cet onglet/);
+      assert.match(await (await get('/ambiance-broadcast.js')).text(), /getDisplayMedia/);
+      assert.equal((await post('/ambiance/open-desktop', 'http://example.test')).status, 404);
       assert.match(await (await get('/ambiance-worklet.js')).text(), /registerProcessor/);
       assert.equal(await (await get('/ambiance/status')).json(), null);
       assert.equal((await post('/ambiance/start', 'http://example.test')).status, 404);

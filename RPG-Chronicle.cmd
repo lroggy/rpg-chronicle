@@ -10,7 +10,9 @@ if errorlevel 1 (
   goto :failed
 )
 if not exist "node_modules\discord.js\package.json" goto :bootstrap
+if not exist "node_modules\electron\package.json" goto :bootstrap
 if not exist "dist\voice\cli.js" goto :bootstrap
+if not exist "dist\voice\ambiance-desktop.js" goto :bootstrap
 goto :start
 
 :bootstrap

@@ -105,6 +105,8 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <small id="hint"></small></section>
 <section id="ambiance" class="panel" aria-labelledby="ambianceTitle">
 <h2 id="ambianceTitle">Ambiance</h2>
+<button id="openAmbianceDesktop" type="button">Ouvrir le navigateur d’ambiance</button>
+<p id="ambianceDesktopFeedback" role="status"></p>
 <form id="videoForm">
   <label for="videoUrl">URL de la vidéo YouTube</label>
   <div class="bar"><input id="videoUrl" type="url" required maxlength="2000" placeholder="https://www.youtube.com/watch?v=…">
@@ -577,4 +579,4 @@ el('runtimeMonitor').addEventListener('toggle',()=>{
 });
 setInterval(refreshMachine,4000);
 el('reload').onclick=channels;render();refresh();setInterval(refresh,1000);
-</script><script type="module" src="/ambiance.js"></script></body></html>
+</script><script type="module" src="/ambiance.js"></script><script type="module" src="/ambiance-broadcast.js"></script></body></html>

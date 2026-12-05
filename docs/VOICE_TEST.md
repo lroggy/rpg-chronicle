@@ -30,6 +30,12 @@ Clique sur **Arrêter la diffusion**, arrête le partage dans le navigateur ou f
 
 Pour valider en conditions réelles, demande à une deuxième personne de confirmer qu’elle entend le son, démarre et mets en pause la capture vocale pendant la lecture, puis vérifie que l’export ne contient aucune piste au nom du bot. Les micros des participants peuvent reprendre le son joué sur leurs haut-parleurs.
 
+## Essayer le navigateur d’ambiance intégré
+
+Relance **RPG-Chronicle.cmd**, puis clique sur **Ouvrir le navigateur d’ambiance** dans la régie. Si l’exécutable Electron manque, son téléchargement démarre au premier clic. Le prototype ouvre YouTube dans une fenêtre séparée à un seul onglet. Le profil de navigation persiste dans `local/ambiance-browser`. Connecte-toi sur la page Google si elle l’autorise, puis ferme et rouvre la fenêtre pour vérifier que ton compte reste connecté. Google peut bloquer la connexion dans un navigateur intégré. [Google](https://support.google.com/accounts/answer/7675428?hl=fr)
+
+Fais rejoindre le salon par le bot, lance une ambiance que tu peux diffuser et clique sur **Diffuser cet onglet sur Discord** dans la fenêtre Electron. L’application sélectionne son onglet automatiquement et coupe sa sortie locale pendant le partage. **Arrêter la diffusion** restitue le son au PC. Vérifie l’écoute dans le salon, puis démarre et mets en pause l’enregistrement depuis la régie pendant la diffusion.
+
 ## Écouter et valider
 
 Le terminal affiche le dossier de session. Après la prise, exporter en remplaçant le chemin ci-dessous par celui affiché.
