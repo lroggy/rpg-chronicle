@@ -76,7 +76,7 @@ Dans le **Bilan de session**, sélectionne une séance puis clique sur **Supprim
 
 Dans la régie, choisir une séance transcrite et cliquer sur **Relire et corriger**. Chaque bloc correspond à un tour de parole. Il rassemble les segments consécutifs d’un même locuteur et du même personnage, quelle que soit la ponctuation. Une intervention masquée conserve sa place dans l’ordre des tours. La pagination garde chaque tour entier.
 
-Clique sur **Écouter** pour lire un segment sur sa piste, ou sur son texte pour ouvrir l’éditeur sous le segment. Le texte d’origine peut être consulté et rétabli. Les corrections restent propres à la séance dans `transcript-corrections.json`. La prochaine génération de chronique les applique directement, y compris lors d’une simple relance de la commande `voice chronicle`. L’export initial du transcript reste disponible depuis le bilan.
+À l’intérieur d’un tour, les fragments rapprochés sont présentés dans les mêmes blocs que dans **Texte brut**. Déplie un bloc pour afficher ses fragments et leurs repères. Clique sur **Écouter** pour lire un segment sur sa piste, ou sur son texte pour ouvrir l’éditeur sous le segment. Le texte d’origine peut être consulté et rétabli. Les corrections restent propres à la séance dans `transcript-corrections.json`. La prochaine génération de chronique les applique directement, y compris lors d’une simple relance de la commande `voice chronicle`. L’export initial du transcript reste disponible depuis le bilan.
 
 Si une nouvelle transcription change le texte, la position ou les horodatages d’une réplique, la correction précédente ne lui est pas réattribuée automatiquement.
 

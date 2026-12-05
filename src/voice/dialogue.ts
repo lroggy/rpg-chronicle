@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { reviewMarks, segmentAttributions, type Segment } from './review.js';
+import { review, reviewMarks, segmentAttributions, type Segment } from './review.js';
 
 function timestamp(ms: number) {
   const hours = Math.floor(ms / 3600000);
@@ -11,28 +11,46 @@ function timestamp(ms: number) {
 
 const sentenceEnd = /[.!?…][»”"')\]]*\s*$/u;
 
-export function dialogueBlocks<T extends Segment & { speaker?: string; hidden?: boolean }>(segments: T[]) {
-  const blocks: T[] = [];
-  let current: T | undefined;
+export function dialogueGroups<T extends Segment & { speaker?: string; hidden?: boolean }>(segments: T[]) {
+  const groups: { block: T; parts: T[] }[] = [];
+  let group: (typeof groups)[number] | undefined;
   for (const segment of segments) {
+    const current = group?.block;
     if (segment.hidden) {
-      if (current && (current.speakerId !== segment.speakerId || current.speaker !== segment.speaker)) current = undefined;
+      if (current && (current.speakerId !== segment.speakerId || current.speaker !== segment.speaker)) group = undefined;
       continue;
     }
     const gap = current ? segment.startMs - current.endMs : 0;
-    if (current && current.speakerId === segment.speakerId && current.speaker === segment.speaker && gap >= -250 &&
+    if (group && current && current.speakerId === segment.speakerId && current.speaker === segment.speaker && gap >= -250 &&
         (sentenceEnd.test(current.text)
           ? gap <= 1500 && Math.max(current.endMs, segment.endMs) - current.startMs <= 60000 &&
             current.text.length + 1 + segment.text.length <= 900
           : gap <= 3200)) {
       current.text += ' ' + segment.text;
       current.endMs = Math.max(current.endMs, segment.endMs);
+      group.parts.push(segment);
     } else {
-      current = { ...segment };
-      blocks.push(current);
+      group = { block: { ...segment }, parts: [segment] };
+      groups.push(group);
     }
   }
-  return blocks;
+  return groups;
+}
+
+export function dialogueBlocks<T extends Segment & { speaker?: string; hidden?: boolean }>(segments: T[]) {
+  return dialogueGroups(segments).map(group => group.block);
+}
+
+export function reviewDialogue(campaign: string, id: string) {
+  const items = review(campaign, id);
+  const blockIds = new Map<number, number>();
+  const groups = dialogueGroups(items.map(item => ({
+    ...item, text: item.original, hidden: item.disposition === 'deleted',
+  })));
+  for (const { block, parts } of groups) {
+    for (const part of parts) blockIds.set(part.index, block.index);
+  }
+  return items.map(item => ({ ...item, blockId: blockIds.get(item.index) ?? item.index }));
 }
 
 export function dialogueText(directory: string) {

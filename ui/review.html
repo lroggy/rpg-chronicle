@@ -14,6 +14,11 @@ ol{list-style:none;padding:0}
 .turn-heading{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin:0 4px 6px}
 .turn-heading h2{margin:0;font:650 1.05rem/1.4 system-ui,sans-serif}
 .turn-heading small{font-variant-numeric:tabular-nums}
+.dialogue-group{border-top:1px solid var(--line);padding:8px 4px}
+.dialogue-group summary{color:var(--action);padding:4px 0}
+.group-preview{display:block;color:var(--ink);margin:4px 0 0;overflow-wrap:anywhere}
+.dialogue-group[open] .group-preview{display:none}
+.dialogue-group ol{margin:8px 0 0 8px}
 .line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:6px;border-top:1px solid var(--line);padding:4px 0}
 input[type=checkbox]{width:auto;margin:0}.line input[type=checkbox]{margin:12px 2px}
 .line button{padding:5px 8px}
@@ -155,6 +160,33 @@ function segmentRow(item){
   entry.check.checked=checked.has(item.index);
   return entry.row;
 }
+function groupRows(items,grouped){
+  if(items.length===1)return segmentRow(items[0]);
+  const first=items[0], last=items.reduce((end,item)=>Math.max(end,item.endMs),first.endMs);
+  let entry=grouped.get(first.index);
+  if(!entry){
+    const row=document.createElement('li'), details=document.createElement('details'), summary=document.createElement('summary');
+    const label=document.createElement('span'), preview=document.createElement('span'), parts=document.createElement('ol');
+    details.className='dialogue-group';preview.className='group-preview';
+    details.ontoggle=()=>{if(!details.open&&details.contains(editor))el('audio').pause()};
+    summary.append(label,preview);details.append(summary,parts);row.append(details);
+    entry={row,label,preview,parts};grouped.set(first.index,entry);
+  }
+  entry.label.textContent=timestamp(first.startMs)+' – '+timestamp(last)+' · '+items.length+' fragments';
+  entry.preview.textContent=items.map(item=>item.text).join(' ');
+  const children=items.map(segmentRow);
+  syncRows(entry.parts,children);
+  return entry.row;
+}
+function syncRows(container,children){
+  const keep=new Set(children);
+  children.forEach((row,index)=>{
+    if(container.children[index]!==row)container.insertBefore(row,container.children[index]??null);
+  });
+  for(const row of [...container.children]){
+    if(!keep.has(row))row.remove();
+  }
+}
 function turnRow(turn){
   let entry=turnRows.get(turn.id);
   if(!entry){
@@ -162,7 +194,7 @@ function turnRow(turn){
     const name=document.createElement('h2'), time=document.createElement('small');
     row.className='turn panel';header.className='turn-heading';
     header.append(name,time);row.append(header,group);
-    entry={row,name,time,group};turnRows.set(turn.id,entry);
+    entry={row,name,time,group,blocks:new Map()};turnRows.set(turn.id,entry);
   }
   if(!speakerColors.has(turn.speakerId))speakerColors.set(turn.speakerId,palette[speakerColors.size%palette.length]);
   entry.row.style.setProperty('--speaker',speakerColors.get(turn.speakerId));
@@ -170,12 +202,19 @@ function turnRow(turn){
   const start=turn.items[0].startMs;
   const end=turn.items.reduce((time,item)=>Math.max(time,item.endMs),start);
   const count=turn.items.length;
-  entry.time.textContent=timestamp(start)+' – '+timestamp(end)+' · '+count+(count===1?' segment':' segments');
-  turn.items.forEach((item,index)=>{
-    const row=segmentRow(item);
-    const position=entry.group.children[index];
-    if(position!==row)entry.group.insertBefore(row,position??null);
-  });
+  const blocks=[];
+  for(const item of turn.items){
+    const last=blocks.at(-1);
+    if(last&&(last[0].blockId??last[0].index)===(item.blockId??item.index))last.push(item);
+    else blocks.push([item]);
+  }
+  const grouped=blocks.length!==count?' · '+blocks.length+(blocks.length===1?' bloc':' blocs'):'';
+  entry.time.textContent=timestamp(start)+' – '+timestamp(end)+grouped+' · '+count+(count===1?' segment':' segments');
+  const children=blocks.map(items=>groupRows(items,entry.blocks));
+  syncRows(entry.group,children);
+  for(const [id,block] of entry.blocks){
+    if(block.row.parentElement!==entry.group)entry.blocks.delete(id);
+  }
   return entry.row;
 }
 function list(){
@@ -241,6 +280,7 @@ function select(item,toggle=false){
   if(item===selected){
     editorOpen=toggle?!editorOpen:true;
     list();
+    openSelectedGroup();
     return true;
   }
   if(selected&&el('correction').value!==selected.text){
@@ -272,7 +312,12 @@ function select(item,toggle=false){
   params.set('index',item.index);
   el('audio').src='/review-audio?'+params;
   list();
+  openSelectedGroup();
   return true;
+}
+function openSelectedGroup(){
+  const group=selected&&editorOpen&&rows.get(selected.index)?.row.closest('.dialogue-group');
+  if(group)group.open=true;
 }
 async function listenTo(item){
   if(!select(item))return;
@@ -301,11 +346,14 @@ el('attribution').onsubmit=async event=>{
     el('selection').textContent=timestamp(selected.startMs)+' · '+selected.speaker;
     showPageOf(selected);
     status.textContent=result.character?'Personnage enregistré.':'Locuteur par défaut rétabli.';
+    const updated=await request('/review-data');
+    for(const item of updated)Object.assign(segments[item.index],item);
   }catch(error){el('error').textContent=error.message}
   finally{
     saving=false;
     field.disabled=button.disabled=false;
     list();
+    openSelectedGroup();
   }
 };
 el('tag').onchange=()=>{if(selected)void annotate([selected],{tag:el('tag').value})};

@@ -739,12 +739,15 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
 test('dialogue lisible : regroupe les fragments contigus et conserve les changements de voix', () => {
   run(['--input-type=module','-e', `
     import assert from 'node:assert/strict';
-    import {dialogueBlocks} from './dist/voice/dialogue.js';
+    import {dialogueBlocks,dialogueGroups} from './dist/voice/dialogue.js';
     const part=(speakerId,startMs,endMs,text)=>({speakerId,startMs,endMs,text});
     const input=[part('a',0,1000,'Au bord'),part('a',3100,3500,'du lac.'),
       part('a',4700,5000,'Un appel'),part('b',4900,5100,'Pardon'),
       part('a',5210,5500,'répondit.'),part('a',7100,7300,'Plus loin')];
     assert.deepEqual(dialogueBlocks(input),[part('a',0,5000,'Au bord du lac. Un appel'),...input.slice(3)]);
+    const groups=dialogueGroups(input);
+    assert.deepEqual(groups[0].parts,input.slice(0,3));
+    assert.equal(groups[0].parts[0],input[0]);
     assert.equal(input[0].text,'Au bord');
     const long='Un long discours '.repeat(60).trim();
     assert.deepEqual(dialogueBlocks([part('a',0,62000,long),part('a',64000,68000,'se poursuit.')]),

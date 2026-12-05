@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { deleteSession, sessionList, sessionSummary, transcript } from './summary.js';
 import { processInBackground } from './process.js';
-import { audioExcerpt, review, saveAnnotations, saveCharacter, saveCorrection } from './review.js';
+import { audioExcerpt, saveAnnotations, saveCharacter, saveCorrection } from './review.js';
+import { reviewDialogue } from './dialogue.js';
 import { addCampaignTerm } from './lexicon.js';
 import { discordToken, genericProfilePath, readVoiceConfig } from './config.js';
 import { saveCampaignSetup } from './setup.js';
@@ -165,7 +166,7 @@ export async function dashboard(open = true) {
         const id = url.searchParams.get('id') ?? '';
         const reviewProfile = profiles.get(campaign);
         if (!reviewProfile) throw new Error('Campagne indisponible');
-        if (req.method === 'GET' && url.pathname === '/review-data') json(review(campaign, id));
+        if (req.method === 'GET' && url.pathname === '/review-data') json(reviewDialogue(campaign, id));
         else if (req.method === 'GET' && url.pathname === '/review-audio') {
           const clip = await audioExcerpt(campaign, id, Number(url.searchParams.get('index') ?? NaN));
           res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': clip.length }).end(clip);
