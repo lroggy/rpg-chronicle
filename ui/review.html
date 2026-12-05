@@ -8,14 +8,17 @@
 *{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#202e29;font:16px/1.5 system-ui,sans-serif}
 main{width:min(920px,100%);margin:4vh auto;padding:24px}header{border-bottom:2px solid #2f473a;margin-bottom:20px}
 h1{font:500 38px Georgia,serif;margin:0 0 12px}h2{font:500 25px Georgia,serif;margin:0 0 12px}
-button,textarea,input{font:inherit;color:inherit;border:1px solid #798479;border-radius:6px;background:white;padding:8px 12px}
+button,textarea,input,select{font:inherit;color:inherit;border:1px solid #798479;border-radius:6px;background:white;padding:8px 12px}
 button:not(:disabled){cursor:pointer}.primary{color:white;background:#264b3e}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
 article{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px;margin:20px 0}
 input{margin:4px 0 10px;width:min(360px,100%)}form label{display:block}
 textarea{width:100%;min-height:100px;display:block;margin:6px 0}audio{display:block;width:100%;margin:12px 0}
-ol{list-style:none;padding:0}li button{width:100%;text-align:left;margin:3px 0}
-li button[aria-current=true]{border:2px solid #264b3e;background:#e4ece4}small{color:#506158}#error{color:#9b2326}
+ol{list-style:none;padding:0}.line{display:flex;align-items:center;gap:8px;margin:5px 0}
+input[type=checkbox]{width:auto;margin:0}.line button{width:100%;text-align:left;border-left:5px solid var(--speaker)}
+.line button[aria-current=true]{background:#e4ece4;outline:1px solid #264b3e}
+.line small{display:block;color:#46584d}.line[data-disposition=excluded]{opacity:.75}
+li article{margin:8px 0 16px 21px}.danger{color:#8e2022}small{color:#506158}#error{color:#9b2326}
 </style>
 </head>
 <body><main>
@@ -35,8 +38,14 @@ li button[aria-current=true]{border:2px solid #264b3e;background:#e4ece4}small{c
 <label for="correction">Texte de la réplique</label>
 <textarea id="correction" maxlength="4000"></textarea>
 <div class="bar"><button id="save" class="primary">Enregistrer la correction</button><button id="reset">Rétablir le texte d’origine</button><span id="saved" role="status"></span></div>
-<div class="bar"><button id="openLexicon" aria-expanded="false" aria-controls="lexicon">Ajouter au lexique de la campagne</button></div>
+<div class="bar"><label for="tag">Type de réplique</label><select id="tag">
+<option value="">Sans étiquette</option><option value="hors-jeu">Hors-jeu</option><option value="rp">Parole en personnage</option>
+<option value="action">Action</option><option value="mj">Interaction MJ</option><option value="règles">Règles</option></select>
+<button id="disposition"></button><button id="deleteLine" class="danger">Supprimer la réplique</button></div>
+<div class="bar"><button id="openLexicon" aria-expanded="false" aria-controls="lexicon">Ajouter au lexique</button></div>
 <form id="lexicon" hidden>
+<label for="lexiconScope">Portée de la correction</label>
+<select id="lexiconScope"><option value="campaign">Vocabulaire de la campagne</option><option value="general">Français général · toutes les campagnes</option></select>
 <label for="word">Graphie officielle</label>
 <input id="word" required maxlength="100">
 <label for="alias">Variante mal transcrite (facultative)</label>
@@ -46,6 +55,14 @@ li button[aria-current=true]{border:2px solid #264b3e;background:#e4ece4}small{c
 </form>
 <details><summary>Texte d’origine</summary><p id="original"></p></details>
 </article>
+<div id="bulk" class="bar">
+<button id="selectPage" disabled>Sélectionner la page</button>
+<button id="clearSelection" disabled>Vider la sélection</button>
+<button id="excludeSelection" disabled>Exclure de la génération</button>
+<button id="restoreSelection" disabled>Réinclure dans la génération</button>
+<small id="selectionCount"></small>
+<label><input id="showDeleted" type="checkbox"> Afficher les répliques supprimées</label>
+</div>
 <nav class="bar" aria-label="Pages des répliques"><button id="previous">Précédent</button><span id="page"></span><button id="next">Suivant</button></nav>
 <ol id="segments"></ol>
 </main>
@@ -53,7 +70,11 @@ li button[aria-current=true]{border:2px solid #264b3e;background:#e4ece4}small{c
 const el=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
 const pageSize=35;
+const editor=el('editor'), editorHome=editor.parentElement;
 let segments=[], page=0, selected, saving=false;
+const checked=new Set(), rows=new Map(), speakerColors=new Map();
+const palette=['#2e6652','#974737','#355e91','#805520','#763f7d','#386679','#67732e'];
+const tagNames={'hors-jeu':'Hors-jeu',rp:'Parole en personnage',action:'Action',mj:'Interaction MJ','règles':'Règles'};
 el('campaign').textContent=query.get('campaign')||'';
 function timestamp(ms){
   const total=Math.floor(ms/1000);
@@ -66,21 +87,80 @@ async function request(route,options){
   return result;
 }
 function list(){
-  el('segments').replaceChildren(...segments.slice(page*pageSize,(page+1)*pageSize).map(item=>{
-    const row=document.createElement('li'), button=document.createElement('button');
-    const stamp=document.createElement('small'), text=document.createElement('div');
-    stamp.textContent=timestamp(item.startMs)+' · '+item.speaker+(item.text!==item.original?' · Corrigée':'');
-    text.textContent=item.text;
-    button.append(stamp,text);
-    button.setAttribute('aria-current',String(item===selected));
-    button.disabled=saving;
-    button.onclick=()=>select(item);
-    row.append(button);
-    return row;
-  }));
-  el('page').textContent=segments.length?'Page '+(page+1)+' sur '+Math.ceil(segments.length/pageSize):'Aucune réplique';
+  const visible=visibleSegments();
+  page=Math.max(0,Math.min(page,Math.ceil(visible.length/pageSize)-1));
+  const shown=visible.slice(page*pageSize,(page+1)*pageSize), shownIds=new Set(shown.map(item=>item.index));
+  for(const [index,entry] of rows){
+    if(shownIds.has(index))continue;
+    if(editor.parentElement===entry.row)editorHome.append(editor);
+    entry.row.remove();
+    rows.delete(index);
+  }
+  for(const item of shown){
+    let entry=rows.get(item.index);
+    if(!entry){
+      const row=document.createElement('li'), line=document.createElement('div'), check=document.createElement('input');
+      const button=document.createElement('button'), stamp=document.createElement('small'), text=document.createElement('div');
+      line.className='line';check.type='checkbox';
+      check.setAttribute('aria-label','Sélectionner la réplique '+timestamp(item.startMs));
+      check.onchange=()=>{if(check.checked)checked.add(item.index);else checked.delete(item.index);bulk()};
+      button.onclick=()=>select(segments[item.index]);
+      button.append(stamp,text);line.append(check,button);row.append(line);
+      entry={row,line,check,button,stamp,text};rows.set(item.index,entry);
+    }
+    if(!speakerColors.has(item.speakerId))speakerColors.set(item.speakerId,palette[speakerColors.size%palette.length]);
+    entry.line.style.setProperty('--speaker',speakerColors.get(item.speakerId));
+    entry.line.dataset.disposition=item.disposition;
+    entry.stamp.textContent=[timestamp(item.startMs),item.speaker,tagNames[item.tag],item.flag,
+      item.disposition==='deleted'?'Supprimée':item.disposition==='excluded'?'Exclue de la génération':'',
+      item.text!==item.original?'Corrigée':''].filter(Boolean).join(' · ');
+    entry.text.textContent=item.text;
+    entry.button.setAttribute('aria-current',String(item===selected));
+    entry.button.disabled=entry.check.disabled=saving;
+    entry.check.checked=checked.has(item.index);
+  }
+  const container=el('segments');
+  shown.forEach((item,index)=>{
+    const row=rows.get(item.index).row;
+    if(container.children[index]!==row)container.insertBefore(row,container.children[index]??null);
+  });
+  const active=selected&&rows.get(selected.index);
+  editor.hidden=!active;
+  if(active&&editor.parentElement!==active.row)active.row.append(editor);
+  el('page').textContent=visible.length?'Page '+(page+1)+' sur '+Math.ceil(visible.length/pageSize):'Aucune réplique';
   el('previous').disabled=saving||page===0;
-  el('next').disabled=saving||(page+1)*pageSize>=segments.length;
+  el('next').disabled=saving||(page+1)*pageSize>=visible.length;
+  bulk();
+}
+function visibleSegments(){
+  return el('showDeleted').checked?segments:segments.filter(item=>item.disposition!=='deleted');
+}
+function bulk(){
+  el('excludeSelection').disabled=el('restoreSelection').disabled=saving||!checked.size||checked.size>300;
+  el('clearSelection').disabled=saving||!checked.size;
+  el('selectPage').disabled=saving||![...rows.keys()].some(index=>!checked.has(index));
+  el('selectionCount').textContent=checked.size?checked.size+' sélectionnée(s)':'';
+  if(checked.size>300)el('selectionCount').textContent+=' · maximum 300 par action';
+}
+function updateMarkControls(){
+  el('tag').value=selected.tag;
+  el('deleteLine').hidden=selected.disposition==='deleted';
+  el('disposition').textContent=selected.disposition==='included'?'Exclure de la génération':
+    selected.disposition==='deleted'?'Restaurer la réplique':'Réinclure dans la génération';
+}
+async function annotate(items, changes){
+  if(saving||!items.length)return;
+  el('error').textContent='';
+  saving=true;list();
+  try{
+    await request('/review-annotations',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({items:items.map(({index,key})=>({index,key})),...changes})});
+    const updated=await request('/review-data');
+    for(const item of updated)Object.assign(segments[item.index],item);
+    if(selected)updateMarkControls();
+    for(const item of items)checked.delete(item.index);
+  }catch(error){el('error').textContent=error.message}
+  finally{saving=false;list()}
 }
 function select(item){
   if(selected&&el('correction').value!==selected.text){
@@ -107,6 +187,7 @@ function select(item){
   }));
   el('correction').value=item.text;
   el('original').textContent=item.original;
+  updateMarkControls();
   const params=new URLSearchParams(query);
   params.set('index',item.index);
   el('audio').src='/review-audio?'+params;
@@ -137,6 +218,14 @@ el('attribution').onsubmit=async event=>{
     list();
   }
 };
+el('tag').onchange=()=>{if(selected)void annotate([selected],{tag:el('tag').value})};
+el('disposition').onclick=()=>{if(selected)void annotate([selected],{disposition:selected.disposition==='included'?'excluded':'included'})};
+el('deleteLine').onclick=()=>{if(selected)void annotate([selected],{disposition:'deleted'})};
+el('selectPage').onclick=()=>{for(const index of rows.keys())checked.add(index);list()};
+el('clearSelection').onclick=()=>{checked.clear();list()};
+el('excludeSelection').onclick=()=>void annotate([...checked].map(index=>segments[index]),{disposition:'excluded'});
+el('restoreSelection').onclick=()=>void annotate([...checked].map(index=>segments[index]),{disposition:'included'});
+el('showDeleted').onchange=()=>{page=0;list()};
 el('reset').onclick=()=>{
   el('correction').value=selected.original;
   el('saved').textContent='Enregistre pour confirmer.';
@@ -151,8 +240,9 @@ el('save').onclick=async()=>{
     const {index,key,text:previous}=selected;
     const result=await request('/review-save',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({index,key,previous,text:el('correction').value})});
-    selected.text=result.text;
+    Object.assign(selected,result);
     el('correction').value=result.text;
+    updateMarkControls();
     el('saved').textContent='Correction enregistrée.';
   }catch(error){el('error').textContent=error.message}
   finally{
@@ -179,7 +269,7 @@ el('lexicon').onsubmit=async event=>{
   status.textContent='';
   try{
     const result=await request('/review-lexicon',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({word:el('word').value,alias:el('alias').value})});
+      body:JSON.stringify({word:el('word').value,alias:el('alias').value,scope:el('lexiconScope').value})});
     status.textContent=result.alias?'« '+result.alias+' » → « '+result.word+' » enregistré.':
       '« '+result.word+' » est dans le lexique.';
     el('lexicon').reset();
@@ -193,7 +283,8 @@ request('/review-data').then(items=>{
   const parameter=query.get('index');
   const index=parameter===null?-1:Number(parameter);
   if(Number.isInteger(index)&&index>=0&&segments[index]){
-    page=Math.floor(index/pageSize);select(segments[index]);
+    if(segments[index].disposition==='deleted')el('showDeleted').checked=true;
+    page=Math.floor(visibleSegments().indexOf(segments[index])/pageSize);select(segments[index]);
   }else list();
 }).catch(error=>{el('error').textContent=error.message;list()});
 </script>

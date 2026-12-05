@@ -36,6 +36,54 @@ def name_corrector(lexicon, aliases):
     return lambda text: pattern.sub(lambda m: names.get(m[0].casefold(), m[0]), text) if pattern else text
 
 
+def read_lexicon(path):
+    if not path.exists():
+        return {}
+    if path.resolve() != path:
+        raise ValueError("Lexique indirect")
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def transcription_terms(options, campaign_lexicon, general_lexicon):
+    names = {}
+    aliases = {}
+    for level, source in enumerate((options, campaign_lexicon, general_lexicon)):
+        words = source.get("lexicon", [])
+        variants = source.get("aliases", {})
+        if not isinstance(words, list) or not all(isinstance(word, str) and word.strip() for word in words):
+            raise ValueError("Le lexique doit être une liste de termes")
+        for word in words:
+            if word.casefold() not in aliases:
+                names.setdefault(word.casefold(), word)
+        if not isinstance(variants, dict):
+            raise ValueError("Les variantes doivent former un objet")
+        for variant, target in variants.items():
+            if not isinstance(target, str) or not variant.strip():
+                raise ValueError("Chaque variante doit désigner un terme du lexique")
+            if target.casefold() not in names:
+                if level == 2 and target.casefold() in aliases:
+                    continue
+                raise ValueError("Chaque variante doit désigner un terme du lexique")
+            spelling = variant.casefold()
+            if spelling not in names:
+                aliases.setdefault(spelling, names[target.casefold()])
+        if level == 1:
+            hotwords = ", ".join(names.values())
+    return list(names.values()), aliases, hotwords
+
+
+def split_on_silence(item):
+    words = getattr(item, "words", None) or []
+    boundaries = [i for i in range(1, len(words)) if words[i].start - words[i - 1].end >= 1.2]
+    if not boundaries:
+        return [(item.start, item.end, item.text.strip())]
+    edges = [0, *boundaries, len(words)]
+    return [
+        (words[first].start, words[last - 1].end, "".join(word.word for word in words[first:last]).strip())
+        for first, last in zip(edges, edges[1:])
+    ]
+
+
 def audio_windows(track, seconds=300):
     """Bound decoder/VAD memory on long 48 kHz mono PCM exports."""
     if track.stat().st_size <= seconds * 96000 + 44:
@@ -68,7 +116,7 @@ def audio_windows(track, seconds=300):
             yield audio, round(start * 1000 / rate)
 
 
-def transcribe_session(directory, model, metadata, lexicon, aliases=None):
+def transcribe_session(directory, model, metadata, lexicon, aliases=None, hotwords=None):
     correct = name_corrector(lexicon, {} if aliases is None else aliases)
     tracks = sorted(p for p in directory.glob("*.wav") if re.fullmatch(r"[0-9]{17,20}", p.stem))
     sources = {p.stem for p in directory.glob("*.packets")}
@@ -82,15 +130,18 @@ def transcribe_session(directory, model, metadata, lexicon, aliases=None):
         for audio, offset in audio_windows(contained(directory, track.name)):
             speech, _ = model.transcribe(
                 audio, language="fr", task="transcribe",
-                vad_filter=True, hotwords=", ".join(lexicon) or None,
+                vad_filter=True, vad_parameters={"min_silence_duration_ms": 700},
+                hotwords=(", ".join(lexicon) if hotwords is None else hotwords) or None,
                 condition_on_previous_text=False, word_timestamps=True,
+                hallucination_silence_threshold=1.5,
             )
             for item in speech:
-                text = item.text.strip()
-                if text:
+                for start, end, text in split_on_silence(item):
+                    if not text:
+                        continue
                     corrected = correct(text)
-                    segment = dict(speakerId=track.stem, startMs=offset + round(item.start * 1000),
-                                   endMs=offset + round(item.end * 1000), text=corrected)
+                    segment = dict(speakerId=track.stem, startMs=offset + round(start * 1000),
+                                   endMs=offset + round(end * 1000), text=corrected)
                     if corrected != text:
                         segment["rawText"] = text
                     segments.append(segment)
@@ -126,9 +177,11 @@ def main():
     local_model = contained(Path("models"), name)
     if not (local_model / "tokenizer.json").is_file() or not (local_model / "model.bin").is_file():
         raise ValueError("Modèle local incomplet")
-    lexicon = options.get("lexicon", [])
-    if not isinstance(lexicon, list) or not all(isinstance(term, str) for term in lexicon):
-        raise ValueError("Le lexique doit être une liste de termes")
+    local = Path("local").absolute()
+    lexicon, aliases, hotwords = transcription_terms(
+        options, read_lexicon(local / "campaigns" / campaign / "transcription-lexicon.json"),
+        read_lexicon(local / "transcription-lexicon.json"),
+    )
     device = args.device or options.get("device", "cuda")
     if device not in {"cpu", "cuda"}:
         raise ValueError("Choisir cpu ou cuda")
@@ -142,7 +195,7 @@ def main():
     precision = "float16" if device == "cuda" else "int8"
     model = WhisperModel(str(local_model), device=device, compute_type=precision, local_files_only=True)
     meta = dict(campaign=campaign, sessionId=args.session, model=name, device=device, computeType=precision)
-    result = transcribe_session(directory, model, meta, lexicon, options.get("aliases", {}))
+    result = transcribe_session(directory, model, meta, lexicon, aliases, hotwords)
     print(f"{len(result['segments'])} segments exportés dans {directory / 'transcript.json'}")
 
 

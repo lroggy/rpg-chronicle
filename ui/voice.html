@@ -6,7 +6,10 @@
 main{width:min(650px,100%);margin:5vh auto;padding:24px}header{border-bottom:2px solid #2f473a;padding-bottom:14px}
 h1{font:500 clamp(32px,7vw,46px) Georgia,serif;margin:0}h2{font:500 24px Georgia,serif;margin:0 0 12px}
 section{margin:24px 0}.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-select,button{font:inherit;padding:9px 14px;border:1px solid #798479;border-radius:6px;background:#fff;color:inherit}
+select,button,input:not([type=checkbox]){font:inherit;padding:9px 14px;border:1px solid #798479;border-radius:6px;background:#fff;color:inherit;max-width:100%}
+.bar[hidden],form[hidden]{display:none}
+form{margin-top:12px;padding:14px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px}
+.track-detail{text-align:right}.track-detail button{display:block;margin-left:auto;padding:2px 6px;font-size:.8rem}
 button{cursor:pointer}button:disabled,select:disabled{opacity:.5;cursor:default}
 .primary{background:#264b3e;color:white}.danger{color:#8e2022;border-color:#a12729}article{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px}
 #phase{font-weight:700}#phase.live{color:#a12729}#clock{margin-left:auto;font:600 26px monospace}
@@ -32,13 +35,45 @@ ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;borde
 .player-color{width:10px;height:10px;flex:none;border-radius:50%}
 .player-share{font-variant-numeric:tabular-nums;margin-left:auto}
 </style><main><header><small>RPG Chronicle</small><h1>Régie vocale</h1></header>
-<section><label for="campaign">Campagne</label><select id="campaign" aria-describedby="bot"></select> <small id="bot"></small></section>
-<p id="setup" hidden>Pour activer Nilo, copie le profil fourni dans <code>local/campaigns/generique/voice.json</code> et renseigne le serveur, le salon et le responsable. Renseigne le token dans .env et l’identifiant public de Nilo dans le profil fourni. Puis relance la régie.</p>
+<section><label for="campaign">Campagne</label><div class="bar"><select id="campaign" aria-describedby="bot"></select><button id="newCampaign">Créer une campagne</button></div>
+<div class="bar"><label for="botChoice">Bot Discord</label><select id="botChoice"></select> <small id="bot"></small></div>
+<button id="setupGeneric" hidden>Configurer Nilo pour la session générique</button>
+<form id="campaignSetup" hidden>
+<h2 id="setupTitle"></h2>
+<div class="bar" id="newCampaignFields">
+<label>Identifiant <input name="campaign" pattern="[a-z][a-z0-9-]{0,40}" placeholder="ma-campagne" required></label>
+<label>Nom <input name="displayName" maxlength="80" required></label>
+<label>Bot <select name="discordBot" id="setupBot"><option value="nilo">Nilo</option><option value="campaign">Bot dédié</option></select></label>
+</div>
+<div id="dedicatedFields" class="bar" hidden>
+<label>Identifiant d’application <input name="applicationId" inputmode="numeric" pattern="[0-9]{17,20}"></label>
+<label>Nom du bot <input name="botName" maxlength="80"></label>
+</div>
+<div id="niloApplication" hidden>
+<label>Identifiant de ton application Nilo (facultatif) <input name="niloApplicationId" inputmode="numeric" pattern="[0-9]{17,20}"></label>
+<small>À renseigner avec son jeton si tu as créé ta propre application Discord Nilo.</small>
+</div>
+<div class="bar">
+<label>Identifiant du serveur <input name="guildId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
+<label>Identifiant du salon vocal <input name="channelId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
+<label>Identifiant Discord du responsable <input name="operatorId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
+<label>Jeton du bot <input name="token" type="password" maxlength="256" autocomplete="off"></label>
+</div>
+<small>Laisse le jeton vide s’il est déjà enregistré sur ce poste.</small>
+<div class="bar"><button class="primary">Enregistrer</button><button type="button" id="closeSetup">Annuler</button></div>
+</form></section>
 <section><label for="channel">Salon vocal</label><div class="bar"><select id="channel"></select><button id="join">Rejoindre</button><button id="reload" title="Actualiser les salons">Actualiser</button></div></section>
 <article><div class="bar"><span id="phase" role="status">Connexion à la régie…</span><time id="clock" title="Durée enregistrée">00:00</time></div>
 <hr><div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
 <small id="hint"></small></article>
 <section><h2>Pistes à enregistrer</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small>
+<form id="participantForm" hidden>
+<h3 id="participantName"></h3>
+<div class="bar"><label>Rôle <select name="role" id="participantRole"><option value="">Aucun rôle</option><option value="joueur">Joueur</option><option value="mj">MJ</option></select></label></div>
+<div class="bar" id="participantCharacters"><label>Personnages, séparés par des virgules <input name="characters" maxlength="800"></label>
+<label>Personnage par défaut <input name="defaultCharacter" maxlength="100"></label></div>
+<div class="bar"><button class="primary">Enregistrer</button><button type="button" id="closeParticipant">Annuler</button></div>
+</form>
 <figure id="participation" class="participation" hidden>
 <figcaption>Temps au-dessus du seuil<small id="participationThreshold"></small></figcaption>
 <label id="participationOptions" hidden><input id="includeGameMaster" type="checkbox"> Inclure le MJ</label>
@@ -81,7 +116,16 @@ function render(){
  if(!pending)picker.value=state.campaign||'';
  picker.disabled=locked||!!s||!list.length;
  const profile=list.find(c=>c.id===state.campaign);
- el('setup').hidden=!profile?.needsSetup;
+ el('setupGeneric').hidden=profile?.id!=='generique';
+ el('setupGeneric').disabled=el('newCampaign').disabled=locked||!!s;
+ const botChoice=el('botChoice');
+ const botSignature=JSON.stringify(profile?.botChoices||[]);
+ if(botChoice.dataset.options!==botSignature){
+   botChoice.dataset.options=botSignature;
+   botChoice.replaceChildren(...(profile?.botChoices||[]).map(bot=>new Option(bot.label,bot.id)));
+ }
+ botChoice.value=profile?.botChoice||'';
+ botChoice.disabled=locked||!!s||botChoice.options.length<2;
  el('bot').textContent=profile?'Bot Discord · '+profile.bot:'';
 
  el('phase').textContent=live?'● Enregistrement en cours':s?.phase||state.message||'Connexion à la régie…';el('phase').className=live?'live':'';
@@ -103,7 +147,11 @@ function render(){
      check.type='checkbox';
      check.onchange=()=>action(check.checked?'include':'exclude',state.campaign,p.id);
      label.append(check,document.createElement('span'));
-     row.append(label,document.createElement('small'));
+     const detail=document.createElement('div'), edit=document.createElement('button');
+     detail.className='track-detail';edit.type='button';
+     edit.onclick=()=>openParticipant(p.id);
+     detail.append(document.createElement('small'),edit);
+     row.append(label,detail);
      people.append(row);
    }
    rows.delete(p.id);
@@ -111,12 +159,17 @@ function render(){
    check.checked=p.included;
    check.disabled=locked||closed;
    check.setAttribute('aria-label','Enregistrer la piste de '+p.name);
+   const edit=row.querySelector('button');
+   edit.disabled=locked||closed;
+   edit.textContent=p.characterProfile?.role==='mj'?'MJ':p.characterProfile?.characters?.join(' / ')||'Personnage';
+   edit.setAttribute('aria-label','Configurer les personnages de '+p.name);
    row.querySelector('span').textContent=' '+p.name;
    const trackState=p.included?(p.aboveThreshold?'Son détecté · ':p.active?'Audio reçu · ':''):'Piste exclue · ';
    row.querySelector('small').textContent=trackState+sizeFormat.format(p.bytes/1024)+' Kio'+
      (Number.isFinite(p.activityMs)?' · '+elapsed(p.activityMs)+' au-dessus du seuil':'');
  }
  for(const row of rows.values())row.remove();
+ if(participantEditor&&!participants.some(person=>person.id===participantEditor))closeParticipant();
  renderParticipation(s,live);
  updateReport();
 }
@@ -242,7 +295,7 @@ el('deleteSession').onclick=()=>{
  if(!item||!confirm('Supprimer définitivement la session du '+item.textContent+' ?\n\nSon dossier local sera effacé, y compris les pistes audio, transcriptions, corrections, comptes-rendus et sauvegardes de la séance.'))return;
  void action('delete-session',state.campaign,'',item.value);
 };
-let loadedCampaign;
+let loadedProfile;
 let channelRequest=0;
 async function refresh(){
  const id=++serial;
@@ -250,10 +303,12 @@ async function refresh(){
    const next=await api('/state');
    if(id!==serial)return;
    state=next;
-   if(loadedCampaign!==state.campaign){
-     loadedCampaign=state.campaign;
+   const profile=state.campaigns?.find(c=>c.id===state.campaign);
+   const key=JSON.stringify([state.campaign,profile?.botChoice,profile?.needsSetup]);
+   if(loadedProfile!==key){
+     loadedProfile=key;
      el('channel').replaceChildren();
-     if(loadedCampaign&&!state.campaigns?.find(c=>c.id===loadedCampaign)?.needsSetup)void channels();
+     if(state.campaign&&!profile?.needsSetup)void channels();
    }
    render();
  }catch{if(id===serial){state={message:'Régie déconnectée · état de capture inconnu'};render()}}
@@ -268,12 +323,13 @@ async function channels(){
  }catch(e){if(request===channelRequest&&campaign===state.campaign)el('error').textContent=e.message}
  render();
 }
-async function action(command,campaign,participant='',confirmation=''){
+async function action(command,campaign,participant='',confirmation='',bot=''){
  if(pending)return;
  pending=true;render();el('error').textContent='';el('sessionNotice').textContent='';
  try{
    const params=new URLSearchParams({command,campaign,participant,id:el('history').value,channel:el('channel').value});
    if(confirmation)params.set('confirm',confirmation);
+   if(bot)params.set('bot',bot);
    await api('/action?'+params,'POST');
    if(command==='delete-session'){
      historyKey='';
@@ -283,6 +339,79 @@ async function action(command,campaign,participant='',confirmation=''){
  finally{pending=false;await refresh()}
 }
 el('campaign').onchange=()=>action('select',el('campaign').value);
+el('botChoice').onchange=()=>action('select-bot',state.campaign,'','',el('botChoice').value);
+const participantForm=el('participantForm');
+let participantEditor;
+function participantFields(){el('participantCharacters').hidden=el('participantRole').value!=='joueur'}
+function closeParticipant(){participantEditor=undefined;participantForm.hidden=true}
+function openParticipant(id){
+ const person=state.session?.participants.find(item=>item.id===id);
+ if(!person)return;
+ participantEditor=id;
+ el('participantName').textContent=person.name;
+ const profile=person.characterProfile;
+ el('participantRole').value=profile?.role||'';
+ participantForm.elements.namedItem('characters').value=profile?.characters?.join(', ')||'';
+ participantForm.elements.namedItem('defaultCharacter').value=profile?.defaultCharacter||'';
+ participantFields();participantForm.hidden=false;el('participantRole').focus();
+}
+el('participantRole').onchange=participantFields;
+el('closeParticipant').onclick=closeParticipant;
+participantForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(pending||!participantEditor)return;
+ const data=new FormData(participantForm), role=data.get('role');
+ const characters=String(data.get('characters')).split(',').map(name=>name.trim()).filter(Boolean);
+ const main=String(data.get('defaultCharacter')).trim();
+ const profile=role==='mj'?{role}:role?{role,characters,...(main?{defaultCharacter:main}:{})}:null;
+ pending=true;render();el('error').textContent='';
+ try{
+   const response=await fetch('/participant',{method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({campaign:state.campaign,session:state.session?.id,id:participantEditor,profile})});
+   const result=await response.json();
+   if(!response.ok)throw Error(result.error||'Participant indisponible');
+   closeParticipant();
+ }catch(error){el('error').textContent=error.message}
+ finally{pending=false;await refresh()}
+};
+const setupForm=el('campaignSetup');
+let setupGeneric=false;
+function setupFields(){
+ const dedicated=!setupGeneric&&el('setupBot').value==='campaign';
+ el('dedicatedFields').hidden=!dedicated;
+ setupForm.elements.niloApplicationId.disabled=!setupGeneric;
+ for(const name of ['applicationId','botName']){
+   const input=setupForm.elements.namedItem(name);
+   input.disabled=!dedicated;input.required=dedicated;
+ }
+}
+function openSetup(generic){
+ setupGeneric=generic;setupForm.reset();
+ el('setupTitle').textContent=generic?'Configurer Nilo':'Créer une campagne';
+ el('newCampaignFields').hidden=generic;
+ el('niloApplication').hidden=!generic;
+ for(const name of ['campaign','displayName'])setupForm.elements.namedItem(name).required=!generic;
+ setupFields();setupForm.hidden=false;
+ setupForm.elements.namedItem(generic?'guildId':'campaign').focus();
+}
+el('newCampaign').onclick=()=>openSetup(false);
+el('setupGeneric').onclick=()=>openSetup(true);
+el('setupBot').onchange=setupFields;
+el('closeSetup').onclick=()=>{setupForm.reset();setupForm.hidden=true};
+setupForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(pending)return;
+ const data=Object.fromEntries(new FormData(setupForm));
+ if(setupGeneric)data.campaign='generique';
+ pending=true;render();el('error').textContent='';
+ try{
+   const response=await fetch('/campaign-setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+   const result=await response.json();
+   if(!response.ok)throw Error(result.error||'Configuration impossible');
+   setupForm.reset();setupForm.hidden=true;loadedProfile=undefined;
+ }catch(error){el('error').textContent=error.message}
+ finally{pending=false;await refresh()}
+};
 for(const cmd of ['join','start','pause','stop','retry'])el(cmd).onclick=()=>action(cmd,state.campaign);
 el('reload').onclick=channels;render();refresh();setInterval(refresh,1000);
 </script></html>

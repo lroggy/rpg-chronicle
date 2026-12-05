@@ -6,11 +6,11 @@
 
 1. Crée une application nommée **Nilo** dans le portail Discord. Dans **Bot**, ajoute [l’avatar](../profiles/generique/avatar.png) et [la bannière](../profiles/generique/banner.png). Conserve le jeton du bot dans le fichier local `.env` sous `RPG_DISCORD_TOKEN_GENERIC`. Nilo utilise un jeton distinct.
 2. Installe l’application sur le serveur en autorisant **Voir le salon**, **Se connecter** et **Envoyer des messages** dans le chat vocal. [Documentation Discord](https://docs.discord.com/developers/quick-start/getting-started)
-3. Dans les **Informations générales** de l’application Discord, copie **Application ID** et renseigne `applicationId` dans le fichier versionné `profiles/generique/voice.json`. Cet identifiant public est commun aux installations de ce bot.
-4. Copie le profil vers `local/campaigns/generique/voice.json` et renseigne `guildId`, `channelId` et `operatorId` uniquement dans cette copie. L’identifiant d’application est lu depuis le profil versionné. Le mode de consentement fourni demande l’accord de chaque participant dans Discord.
-5. Redémarre la régie et choisis **Session générique**. Configure le port ou le modèle Ollama local dans la copie privée si nécessaire pour la chronique.
+3. Dans les **Informations générales** de l’application Discord, copie **Application ID**. L’identifiant public du Nilo du projet est fourni dans `profiles/generique/voice.json`. Une installation qui héberge sa propre application Nilo peut renseigner son identifiant et son jeton depuis la régie.
+4. Dans la régie, choisis **Session générique**, puis **Configurer Nilo pour la session générique**. Renseigne le serveur, le salon vocal, le compte responsable et, si nécessaire, l’identifiant de ton application Nilo et son jeton. La régie enregistre ces paramètres sous `local/`. Le mode de consentement fourni demande l’accord de chaque participant dans Discord.
+5. Pour une autre campagne, choisis **Créer une campagne** puis Nilo ou un bot dédié. Une campagne qui dispose déjà d’un bot dédié peut sélectionner Nilo dans la régie pour la prise suivante. Le champ `discordBot: "nilo"` choisit Nilo par défaut dans son profil privé.
 
-Les profils personnels et la configuration opérationnelle de Nilo se trouvent sous `local/`, exclu de Git. La [voix intégrée](../profiles/generique/voix.md) est utilisée pour la chronique générique. Le lexique de cette installation, lorsqu’il est enrichi depuis la relecture, reste dans la copie privée.
+Les profils personnels et la configuration opérationnelle de Nilo se trouvent sous `local/`, exclu de Git. La régie conserve les jetons saisis dans `local/discord-tokens.json` et accepte aussi ceux de `.env`. La [voix intégrée](../profiles/generique/voix.md) est utilisée pour la chronique générique.
 
 ## Visuels
 

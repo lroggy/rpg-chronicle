@@ -2,6 +2,12 @@
 
 ## Non publié
 
+- Configuration locale de la session générique et création de campagnes dans la régie, avec choix du bot et édition des rôles et personnages des participants.
+- Relecture sous la réplique, couleurs par piste, étiquettes, exclusions groupées et restauration des répliques supprimées.
+- Lexiques de campagne et de français général séparés, détection de crédits parasites et découpage des répliques autour des silences longs.
+- Port local fixe configurable et réduction des messages Discord lors de la capture.
+- Initialisation automatique des dépendances et de la compilation au premier lancement Windows.
+
 - Initialisation du socle Node.js, TypeScript, Yarn, ESLint et Jest.
 - Ajout des instructions de reprise, du cahier des charges, de l'architecture multicampagne, des décisions, de l'installation Windows et des critères d'acceptation.
 - Extension des exclusions Git aux secrets, configurations privées et données de campagne.

@@ -622,7 +622,8 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
     mkdirSync(profile,{recursive:true});
     const input={campaign:'essai',sessionId:id,speakers:[speakerId,other],segments:[
       {speakerId,startMs:500,endMs:600,text:'Haut Rore a fermé la porte.'},
-      {speakerId:other,startMs:500,endMs:600,text:'La porte est fermée.'}]};
+      {speakerId:other,startMs:500,endMs:600,text:'La porte est fermée.'},
+      {speakerId:other,startMs:650,endMs:700,text:"Sous-titres réalisés par la communauté d'Amara.org."}]};
     const original=JSON.stringify(input);
     writeFileSync(dir+'/transcript.json',original);
     writeFileSync(dir+'/events.jsonl',JSON.stringify({type:'locuteur',id:speakerId,nom:'Joueur A'}));
@@ -655,8 +656,8 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
       const save=(source)=>fetch(origin+'/review-save'+query,{method:'POST',headers:{origin:source},body:JSON.stringify(change)});
       assert.equal((await save('http://example.test')).status,404);
       assert.equal((await save(origin)).status,200);
-      const lexicon=(word,alias,source=origin,campaign='essai')=>fetch(origin+'/review-lexicon?campaign='+campaign+'&id='+id,{
-        method:'POST',headers:{origin:source,'Content-Type':'application/json'},body:JSON.stringify({word,alias})
+      const lexicon=(word,alias,source=origin,campaign='essai',scope='campaign')=>fetch(origin+'/review-lexicon?campaign='+campaign+'&id='+id,{
+        method:'POST',headers:{origin:source,'Content-Type':'application/json'},body:JSON.stringify({word,alias,scope})
       });
       assert.equal((await lexicon('Aurore','Haut Rore','http://example.test')).status,404);
       assert.equal((await lexicon('Aurore','Haut Rore',origin,'autre')).status,409);
@@ -665,9 +666,23 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
       assert.equal((await lexicon('Alve','Haut Rore')).status,409);
       assert.equal((await lexicon('Haut Rore','')).status,409);
       const updated=JSON.parse(readFileSync(config,'utf8'));
-      assert.deepEqual(updated.transcription,{lexicon:['Aurore'],aliases:{'Haut Rore':'Aurore'}});
+      assert.equal(updated.transcription,undefined);
+      assert.deepEqual(JSON.parse(readFileSync(profile+'/transcription-lexicon.json','utf8')),
+        {lexicon:['Aurore'],aliases:{'Haut Rore':'Aurore'}});
+      assert.equal((await lexicon('d’accord','daccor',origin,'essai','general')).status,200);
+      assert.deepEqual(JSON.parse(readFileSync('local/transcription-lexicon.json','utf8')).lexicon,['d’accord']);
       assert.equal(updated.chronicle.model,'fictif');
-
+      const items=review('essai',id);
+      const mark=(indexes,fields)=>fetch(origin+'/review-annotations'+query,{
+        method:'POST',headers:{origin},body:JSON.stringify({items:indexes.map(i=>({index:i,key:items[i].key})),...fields})
+      });
+      assert.equal(items[2].disposition,'excluded');
+      assert.equal((await mark([1,2],{disposition:'included'})).status,200);
+      assert.equal(review('essai',id)[2].disposition,'included');
+      assert.equal((await mark([1,2],{disposition:'excluded'})).status,200);
+      assert.equal((await mark([0],{tag:'rp'})).status,200);
+      assert.equal((await mark([2],{disposition:'deleted'})).status,200);
+      assert.equal(review('essai',id)[2].disposition,'deleted');
     } finally {server.close();server.closeAllConnections()}
 
     assert.throws(()=>saveCorrection('essai',id,change),/déjà été modifiée/);
@@ -679,6 +694,8 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
       const payload=JSON.parse(JSON.parse(options.body).messages[1].content);
       if(payload.segments){
         assert.equal(payload.segments[0].texte,change.text);
+        assert.equal(payload.segments[0].étiquette,'rp');
+        assert.equal(payload.segments.length,1);
         return Response.json({message:{content:JSON.stringify({faits:[{kind:'événement',fact:change.text,sources:[1]}]})}});
       }
       return Response.json({message:{content:payload.faits[0].fact}});
@@ -701,7 +718,7 @@ test('dialogue lisible : regroupe les fragments contigus et conserve les changem
     const input=[part('a',0,1000,'Au bord'),part('a',1020,1500,'du lac.'),
       part('a',1510,2000,'Un appel'),part('b',1900,2200,'Pardon'),
       part('a',2210,2500,'répondit'),part('a',4000,4200,'Plus loin')];
-    assert.deepEqual(dialogueBlocks(input),[part('a',0,1500,'Au bord du lac.'),...input.slice(2)]);
+    assert.deepEqual(dialogueBlocks(input),[part('a',0,2000,'Au bord du lac. Un appel'),...input.slice(3)]);
     assert.equal(input[0].text,'Au bord');
   `]);
 });
@@ -710,7 +727,7 @@ test('les attributions de personnages restent propres à la campagne et à la r�
   run(['--input-type=module','-e', `
     import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
     import assert from 'node:assert/strict';
-    import {review,saveCharacter} from './dist/voice/review.js';
+    import {review,saveCharacter,transcriptRevision,transcriptSource} from './dist/voice/review.js';
     import {writeDialogue} from './dist/voice/dialogue.js';
     import {transcript} from './dist/voice/summary.js';
     import {dashboard} from './dist/voice/dashboard.js';
@@ -737,6 +754,8 @@ test('les attributions de personnages restent propres à la campagne et à la r�
       [multi]:{role:'joueur',characters:['Alve','Céleste'],defaultCharacter:'Alve'}
     }));
     const dir='data/essai/'+id;
+    const source=transcriptSource('essai',id);
+    const revision=transcriptRevision('essai',source.directory,source.segments).revision;
     writeDialogue(dir);
     assert.match(readFileSync(dir+'/transcript.txt','utf8'),/Aurore : Bonjour/);
     assert.equal(review('autre',id)[0].speaker,'Joueur A');
@@ -753,6 +772,11 @@ test('les attributions de personnages restent propres à la campagne et à la r�
       });
       assert.equal((await save(change,'http://example.test')).status,404);
       assert.deepEqual(await (await save(change)).json(),{character:'Gardienne'});
+      const attributed=transcriptRevision('essai',source.directory,source.segments);
+      assert.deepEqual(attributed.roles.slice(0,3),[
+        {role:'joueur',character:'Aurore'},{role:'mj',character:'Gardienne'},{role:'mj',character:''}
+      ]);
+      assert.notEqual(attributed.revision,revision);
       assert.equal((await save({index:3,key:items[3].key,previous:'',character:'Céleste'})).status,200);
       assert.equal(review('essai',id)[1].speaker,'Gardienne');
       assert.equal(review('essai',id)[1].speakerId,mj);
@@ -780,9 +804,53 @@ test('une installation neuve ouvre la régie avec Nilo sans identifiants Discord
     try {
       const state=await(await fetch(origin+'/state')).json();
       assert.equal(state.campaign,'generique');
-      assert.deepEqual(state.campaigns,[{id:'generique',title:'Session générique',bot:'Nilo',needsSetup:true}]);
+      assert.deepEqual(state.campaigns,[{id:'generique',title:'Session générique',bot:'Nilo',botChoice:'nilo',
+        botChoices:[{id:'nilo',label:'Nilo'}],needsSetup:true}]);
       const channels=await fetch(origin+'/channels?campaign=generique');
       assert.match((await channels.json()).error,/Configurer le bot/);
+    } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
+});
+
+test('la régie crée des campagnes, fixe Nilo sur le profil générique et protège les secrets', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import {readFileSync} from 'node:fs';
+    import {dashboard} from './dist/voice/dashboard.js';
+    import {discordToken,readVoiceConfig,genericProfilePath} from './dist/voice/config.js';
+    import {campaignParticipants,saveParticipant} from './dist/voice/participants.js';
+    process.chdir(process.argv[1]);
+    const {origin,server}=await dashboard(false);
+    const common={guildId:'10000000000000001',channelId:'10000000000000002',operatorId:'10000000000000003'};
+    const setup=(body,source=origin)=>fetch(origin+'/campaign-setup',{
+      method:'POST',headers:{origin:source},body:JSON.stringify({...common,...body})
+    });
+    const select=bot=>fetch(origin+'/action?command=select-bot&campaign=aurore&bot='+bot,{method:'POST',headers:{origin}});
+    try {
+      assert.equal((await setup({campaign:'generique',token:'fictif'},'http://exemple.test')).status,404);
+      assert.equal((await setup({campaign:'../autre',token:'fictif'})).status,409);
+      assert.equal((await setup({campaign:'generique',discordBot:'campaign',token:'fictif'})).status,200);
+      const data={campaign:'aurore',displayName:'Aurore',discordBot:'campaign',applicationId:'10000000000000004',botName:'Barde',token:'fictif-dedie'};
+      assert.equal((await setup(data)).status,200);
+      assert.equal((await setup(data)).status,409);
+      const path='local/campaigns/aurore/voice.json';
+      assert.equal(discordToken(readVoiceConfig(path).tokenEnv),'fictif-dedie');
+      assert.doesNotMatch(readFileSync(path,'utf8'),/fictif-dedie/);
+      assert.equal((await select('nilo')).status,200);
+      const state=await(await fetch(origin+'/state')).text();
+      assert.doesNotMatch(state,/fictif/);
+      assert.equal(JSON.parse(state).campaigns.find(c=>c.id==='aurore').botChoice,'nilo');
+      assert.equal(readVoiceConfig(path,'nilo').applicationId,readVoiceConfig(genericProfilePath).applicationId);
+      const localNiloId='10000000000000005';
+      assert.equal((await setup({campaign:'generique',niloApplicationId:localNiloId})).status,409);
+      assert.equal((await setup({campaign:'generique',niloApplicationId:localNiloId,token:'fictif-nilo-local'})).status,200);
+      assert.equal(readVoiceConfig(path,'nilo').applicationId,localNiloId);
+      assert.equal(readVoiceConfig(path).applicationId,data.applicationId);
+      assert.equal(discordToken('RPG_DISCORD_TOKEN_GENERIC'),'fictif-nilo-local');
+      assert.equal((await select('inconnu')).status,409);
+      saveParticipant('aurore',common.operatorId,{role:'joueur',characters:['Ronce','Aube'],defaultCharacter:'Aube'});
+      assert.equal(campaignParticipants('aurore').get(common.operatorId).defaultCharacter,'Aube');
+      assert.equal(campaignParticipants('generique').size,0);
     } finally {server.close();server.closeAllConnections()}
   `,directory()]);
 });
@@ -955,7 +1023,7 @@ test('Notion exige deux validations et retrouve la page après une création à 
     mkdirSync(dir,{recursive:true});
     const segments=[{speakerId:'10000000000000001',startMs:0,endMs:1000,text:'Texte brut privé'}];
     writeFileSync(dir+'/transcript.json',JSON.stringify({campaign,sessionId:id,segments}));
-    writeFileSync(dir+'/chronicle.json',JSON.stringify({transcriptRevision:transcriptRevision(dir,segments).revision,
+    writeFileSync(dir+'/chronicle.json',JSON.stringify({transcriptRevision:transcriptRevision(campaign,dir,segments).revision,
       faits:[{kind:'événement',fact:'Première version',sources:[1]}],chronique:'Récit',segments:[{id:1,startMs:0}]}));
     process.env.RPG_NOTION_TOKEN_TEST='fiction';
     const target=notionDestination({label:'Base des joueurs',dataSourceId:sourceId,tokenEnv:'RPG_NOTION_TOKEN_TEST'});

@@ -20,4 +20,8 @@ SQLite par campagne, avec node:sqlite à évaluer en premier pour réduire les d
 
 ## ADR 004 — Format du prototype vocal
 
-Conserver par participant un flux de paquets Opus avec en-tête de six octets (millisecondes uint32 et longueur uint16 en little endian). Le décodeur opusscript intervient uniquement pendant l’export hors session. Chaque enregistrement complet reste exploitable après interruption. Le format est propre au prototype. Le WAV exporté sert à l’écoute.
+Conserver par participant un flux de paquets Opus avec en-tête de six octets (millisecondes uint32 et longueur uint16 en little endian). Un worker utilise OpusScript pour mesurer le niveau sonore pendant la session. Cette mesure est indépendante de la sauvegarde des paquets. Après la prise, OpusScript sert aussi à l’export WAV. Chaque paquet complet reste exploitable après interruption.
+
+## ADR 005 — Adresse de la régie
+
+La régie écoute uniquement sur `127.0.0.1`, avec le port fixe `47831` et une surcharge par `RPG_PANEL_PORT`. Le port dynamique d’origine évitait les conflits pour les lancements simultanés. Il sert encore aux tests isolés.

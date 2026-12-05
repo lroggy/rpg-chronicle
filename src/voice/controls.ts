@@ -1,3 +1,5 @@
+import type { Participant } from './participants.js';
+
 export interface VoiceControls {
   snapshot(): {
     id: string;
@@ -9,7 +11,8 @@ export interface VoiceControls {
     levelUnavailable: boolean;
     participation: { id: string; name: string; activityMs: number; gameMaster: boolean }[];
     participants: { id: string; included: boolean; name: string; bytes: number; activityMs: number;
-      active: boolean; aboveThreshold: boolean }[];
+      active: boolean; aboveThreshold: boolean; characterProfile?: Participant }[];
   };
+  refreshParticipants(): void;
   action(command: string, participant?: string): Promise<void>;
 }

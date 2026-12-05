@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ActivityType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, UserSelectMenuBuilder } from 'discord.js';
 import { joinVoiceChannel, VoiceConnectionStatus as Status } from '@discordjs/voice';
 import type { VoiceControls } from './controls.js';
-import { readVoiceConfig } from './config.js';
+import { discordToken, readVoiceConfig, type BotChoice } from './config.js';
 import { Session } from './session.js';
 import { processInBackground } from './process.js';
 import { campaignParticipants } from './participants.js';
@@ -24,8 +24,8 @@ interface Config {
   voiceActivityThresholdDb?: number;
 }
 
-export async function record(path: string, selected?: string, onClose?: (message: string) => void): Promise<VoiceControls> {
-  const c: Config = readVoiceConfig(path);
+export async function record(path: string, selected?: string, onClose?: (message: string) => void, bot?: BotChoice): Promise<VoiceControls> {
+  const c: Config = readVoiceConfig(path, bot);
   const oral = c.consentMode === 'oral';
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(c.campaign ?? '') ||
       !/^RPG_DISCORD_TOKEN_[A-Z0-9_]+$/.test(c.tokenEnv ?? '') ||
@@ -39,14 +39,14 @@ export async function record(path: string, selected?: string, onClose?: (message
     if (![c.channelId, ...(c.channelIds ?? [])].includes(selected)) throw new Error('Salon non autorisé');
     c.channelId = selected;
   }
-  const token = process.env[c.tokenEnv];
+  const token = discordToken(c.tokenEnv);
   if (!token) throw new Error('Renseigner la variable locale ' + c.tokenEnv);
-  const gameMasters = new Set<string>();
-  try {
-    for (const [id, participant] of campaignParticipants(c.campaign)) {
-      if (participant.role === 'mj') gameMasters.add(id);
-    }
-  } catch { console.warn('Rôles de campagne indisponibles pour le graphique de participation.'); }
+  let campaignRoster: ReturnType<typeof campaignParticipants> = new Map();
+  const refreshParticipants = () => {
+    try { campaignRoster = campaignParticipants(c.campaign); }
+    catch { console.warn('Rôles de campagne indisponibles pour le graphique de participation.'); }
+  };
+  refreshParticipants();
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
   let abortSetup: (() => void) | undefined;
   try {
@@ -133,10 +133,6 @@ export async function record(path: string, selected?: string, onClose?: (message
       if (before.channelId === channel.id) connection.receiver.subscriptions.get(after.id)?.destroy();
       refresh();
       if (wasRecording && !session.recording) void announce('Capture suspendue. Un refus est toujours actif.');
-      else if (session.recording && after.channelId === channel.id) {
-        void channel.send(oral ? '🔴 Enregistrement en cours. Le bouton Refuser suspend la capture.' :
-          '🔴 Enregistrement en cours. Pour inclure ta voix, clique sur Je consens.').catch(() => console.error('Rappel d’arrivée non livré'));
-      }
     });
     client.on(Events.ShardDisconnect, () => interrupt('Connexion Discord interrompue'));
     client.on(Events.GuildUnavailable, g => { if (g.id === guild.id) interrupt('Serveur indisponible'); });
@@ -245,6 +241,7 @@ export async function record(path: string, selected?: string, onClose?: (message
     const canStart = () => !stopPending && available() && session.members.has(c.operatorId) &&
       (oral ? session.oralConsentAvailable : session.unanimous) && !session.recording;
     const controls: VoiceControls = {
+      refreshParticipants,
       snapshot: () => ({
         id: sessionId, progress: stopPending ? progress : undefined,
         phase: stopPending ? (retryAvailable ? 'Échec du traitement' : 'Traitement local') :
@@ -254,14 +251,14 @@ export async function record(path: string, selected?: string, onClose?: (message
         participation: [...playerNames].flatMap(([id, name]) => {
           const activityMs = levelMeter?.get(id)?.activityMs ?? 0;
           const included = session.members.has(id) && !session.excluded.has(id);
-          return included || activityMs > 0 ? [{ id, name, activityMs, gameMaster: gameMasters.has(id) }] : [];
+          return included || activityMs > 0 ? [{ id, name, activityMs, gameMaster: campaignRoster.get(id)?.role === 'mj' }] : [];
         }),
         participants: [...session.members].map(id => {
           const track = session.received.get(id);
           const level = levelMeter?.get(id);
           const active = session.activeRecently(id);
           return { id, included: !session.excluded.has(id), name: guild.voiceStates.cache.get(id)?.member?.displayName ?? 'Participant',
-            bytes: track?.bytes ?? 0, activityMs: level?.activityMs ?? 0, active,
+            bytes: track?.bytes ?? 0, activityMs: level?.activityMs ?? 0, active, characterProfile: campaignRoster.get(id),
             aboveThreshold: active && level?.revision === session.revision && performance.now() - level.at < 1000 };
         }),
       }),
@@ -298,11 +295,11 @@ export async function record(path: string, selected?: string, onClose?: (message
           }
           session.event('dave', { privacyCodePresent: true });
           refresh();
-          await announce('🔴 Enregistrement des voix démarré.');
+          await edits;
         } else if (command === 'pause') {
           session.pause('pause manuelle');
           refresh();
-          await announce(idle);
+          await edits;
         } else if (command === 'stop') {
           stopPending = true;
           session.pause('fin demandée');

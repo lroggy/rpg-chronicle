@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { segmentAttributions, type Segment } from './review.js';
+import { reviewMarks, segmentAttributions, type Segment } from './review.js';
 
 function timestamp(ms: number) {
   const hours = Math.floor(ms / 3600000);
@@ -15,7 +15,7 @@ export function dialogueBlocks<T extends Segment & { speaker?: string }>(segment
     const current = blocks.at(-1);
     const gap = current ? segment.startMs - current.endMs : 0;
     if (current && current.speakerId === segment.speakerId && current.speaker === segment.speaker && gap >= -100 && gap <= 850 &&
-        !/[.!?…][»”"')\]]*\s*$/u.test(current.text) && segment.endMs - current.startMs <= 25000 &&
+        (gap <= 350 || !/[.!?…][»”"')\]]*\s*$/u.test(current.text)) && segment.endMs - current.startMs <= 25000 &&
         current.text.length + segment.text.length <= 380) {
       current.text += ' ' + segment.text;
       current.endMs = Math.max(current.endMs, segment.endMs);
@@ -33,7 +33,9 @@ export function dialogueText(directory: string) {
   };
   const { segments }: { segments: Segment[] } = JSON.parse(load('transcript.json'));
   const attributions = segmentAttributions(basename(dirname(dir)), dir, segments);
-  const blocks = dialogueBlocks(segments.map((segment, index) => ({ ...segment, speaker: attributions[index].exportSpeaker })));
+  const marks = reviewMarks(dir, segments);
+  const blocks = dialogueBlocks(segments.flatMap((segment, index) => marks[index].disposition === 'deleted'
+    ? [] : [{ ...segment, speaker: attributions[index].exportSpeaker }]));
   const lines = blocks.map(s => `[${timestamp(s.startMs)} – ${timestamp(s.endMs)}] ${s.speaker} : ${s.text}`);
   return { text: (lines.join('\n') || 'Aucune parole détectée.') + '\n', count: lines.length };
 }

@@ -33,7 +33,7 @@ interface Draft {
 function reportState(campaign: string, id: string) {
   const input = transcriptSource(campaign, id);
   const { directory } = input;
-  const source = transcriptRevision(directory, input.segments);
+  const source = transcriptRevision(campaign, directory, input.segments);
   const raw = localRead(directory, 'chronicle.json');
   const draft: Draft | undefined = raw ? JSON.parse(raw) : undefined;
   const pending = loadCheckpoint(directory);

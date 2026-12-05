@@ -86,9 +86,24 @@ Crée `local/campaigns/<campagne>/participants.json` à partir de [l’exemple](
 
 Dans **Relire et corriger**, sélectionne une réplique puis utilise **Personnage ou PNJ de cette réplique**. Efface le champ et enregistre pour rétablir le nom par défaut. L’attribution est propre à la réplique. Le dialogue texte téléchargé depuis la régie reprend le nom choisi et sépare deux personnages qui partagent le même micro. Le fichier source conserve les identifiants pour retrouver l’audio. Une relance qui modifie les segments peut nécessiter de refaire leurs attributions.
 
+L’éditeur s’ouvre sous la réplique sélectionnée. Les couleurs identifient les pistes. Choisis une étiquette pour distinguer hors-jeu, parole en personnage, action, interaction MJ et règles. Tu peux exclure une réplique ou plusieurs répliques cochées de la génération. Une réplique supprimée disparaît aussi du dialogue. Active **Afficher les répliques supprimées** pour la restaurer. Le journal d’annotations protège le texte et les horodatages d’origine.
+
+Une ligne constituée d’un crédit de sous-titres connu est proposée comme exclusion automatique. Tu peux la réinclure. Les répétitions simples sont signalées à la relecture.
+
 ### Réutiliser une graphie pour les séances suivantes
 
-Dans **Relire et corriger**, sélectionne une réplique puis clique sur **Ajouter au lexique de la campagne**. Tu peux sélectionner le nom dans le champ de correction avant d’ouvrir le formulaire pour préremplir sa graphie officielle. Indique, si nécessaire, la variante que le modèle écrit à tort. La graphie sert d’indice à Faster-Whisper. La variante est remplacée par la graphie officielle lors des prochaines transcriptions de cette campagne. Le bouton **Enregistrer la correction** continue de servir à corriger la séance déjà transcrite.
+Dans **Relire et corriger**, sélectionne une réplique puis clique sur **Ajouter au lexique**. Choisis **Vocabulaire de la campagne** pour les noms et termes de l’univers, ou **Français général** pour une correction valable dans toutes les campagnes. Les nouveaux ajouts sont enregistrés dans `transcription-lexicon.json` sous la campagne ou sous `local/`. Les graphies de campagne servent d’indices à Faster-Whisper. Les variantes des deux lexiques s’appliquent après décodage. Le moteur lit également les anciens champs `lexicon` et `aliases` de `voice.json`.
+
+## Comparatif Whisper Small et Medium sous Windows
+
+Un échantillon français synthétique de 22,9 s contient 60 mots, dont cinq noms fictifs. Il a été transcrit sur la RTX 5060 Laptop en CUDA float16, au calme puis avec un bruit blanc ajouté à 10 dB. Le nombre d’erreurs compte les ajouts, omissions et substitutions de mots. Les durées excluent le chargement du modèle.
+
+| Échantillon | Small seul | Small avec lexique | Medium seul | Medium avec lexique |
+|---|---:|---:|---:|---:|
+| Calme | 6 erreurs | 3 erreurs | 2 erreurs | 0 erreur |
+| Bruité | 5 erreurs | 2 erreurs | 3 erreurs | 0 erreur |
+
+Avec le lexique, les deux modèles retrouvent les cinq noms dans les deux conditions. Small transcrit en 5,5 à 5,7 s avec le lexique, Medium en 8,3 à 11,2 s. Medium est un candidat pour le prochain comparatif sur une séance Knight relue, avec voix multiples et contexte de campagne. La qualité sur cet extrait court ne permet pas de trancher pour une partie entière.
 
 ## Générer et valider depuis la régie
 

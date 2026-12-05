@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { genericProfilePath } from './config.js';
 
 function term(value: unknown, optional = false) {
   const clean = typeof value === 'string' ? value.trim() : null;
@@ -13,23 +14,39 @@ function term(value: unknown, optional = false) {
 // Compare spelling conservatively across case and Unicode presentation variants.
 const spelling = (value: string) => value.normalize('NFKC').toLowerCase().replaceAll('ß', 'ss').replaceAll('ς', 'σ');
 
-export function addCampaignTerm(path: string, campaign: string, input: { word: unknown; alias?: unknown }) {
+export function addCampaignTerm(path: string, campaign: string, input: { word: unknown; alias?: unknown; scope?: string }) {
   const root = resolve('local');
-  const target = resolve(path);
-  const local = relative(root, target);
-  if (!local || isAbsolute(local) || local === '..' || local.startsWith('..' + sep) ||
-      realpathSync(target) !== target) throw new Error('Seul un profil de campagne local peut être modifié.');
+  const profile = resolve(path);
+  const local = relative(root, profile);
+  const isLocal = local && !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep);
+  if ((!isLocal && profile !== genericProfilePath) ||
+      realpathSync(profile) !== profile) throw new Error('Profil de campagne indirect ou hors périmètre.');
+  if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign)) throw new Error('Campagne invalide.');
+  const scope = input?.scope ?? 'campaign';
+  if (scope !== 'campaign' && scope !== 'general') throw new Error('Portée du lexique invalide.');
 
   const word = term(input?.word);
   const alias = term(input?.alias ?? '', true);
-  const config = JSON.parse(readFileSync(target, 'utf8').replace(/^\uFEFF/, ''));
+  const config = JSON.parse(readFileSync(profile, 'utf8').replace(/^\uFEFF/, ''));
   if (config.campaign !== campaign) throw new Error('Le profil de campagne a changé.');
-  const options = config.transcription ?? {};
-  const lexicon: string[] = options.lexicon ?? [];
-  const aliases = options.aliases ?? {};
-  const entries = Object.entries<string>(aliases);
-  if (!Array.isArray(lexicon) || !lexicon.every(value => typeof value === 'string') ||
-      typeof aliases !== 'object' || Array.isArray(aliases) || entries.some(([, value]) => !lexicon.includes(value))) {
+  const options = scope === 'general' ? {} : config.transcription ?? {};
+  const target = scope === 'general' ? resolve(root, 'transcription-lexicon.json') :
+    resolve(root, 'campaigns', campaign, 'transcription-lexicon.json');
+  for (const dir of [root, resolve(root, 'campaigns'), dirname(target)]) {
+    if (existsSync(dir) && realpathSync(dir) !== dir) throw new Error('Dossier du lexique indirect.');
+  }
+  if (existsSync(target) && realpathSync(target) !== target) throw new Error('Lexique indirect.');
+  const stored = existsSync(target) ? JSON.parse(readFileSync(target, 'utf8').replace(/^\uFEFF/, '')) : {};
+  const lexicon: string[] = [];
+  const entries: [string, string][] = [];
+  for (const source of [options, stored]) {
+    const words = source.lexicon ?? [], aliases = source.aliases ?? {};
+    if (!Array.isArray(words) || !words.every(value => typeof value === 'string') ||
+        typeof aliases !== 'object' || Array.isArray(aliases)) throw new Error('Le lexique existant doit être corrigé avant cet ajout.');
+    lexicon.push(...words);
+    entries.push(...Object.entries<string>(aliases));
+  }
+  if (entries.some(([, value]) => !lexicon.includes(value))) {
     throw new Error('Le lexique existant doit être corrigé avant cet ajout.');
   }
   const official = lexicon.find(value => spelling(value) === spelling(word)) ?? word;
@@ -44,13 +61,14 @@ export function addCampaignTerm(path: string, campaign: string, input: { word: u
     }
     const existing = entries.find(([variant]) => spelling(variant) === spelling(alias));
     addedAlias = existing?.[0] ?? alias;
-    if (!existing) entries.push([alias, official]);
   }
-  if (!lexicon.includes(official)) lexicon.push(official);
-  config.transcription = { ...options, lexicon, aliases: Object.fromEntries(entries) };
+  stored.lexicon = [...new Set([...(stored.lexicon ?? []), official])];
+  if (addedAlias) stored.aliases = { ...stored.aliases, [addedAlias]: official };
+  else stored.aliases ??= {};
+  mkdirSync(dirname(target), { recursive: true });
   const temporary = resolve(dirname(target), randomUUID() + '.tmp');
   try {
-    writeFileSync(temporary, JSON.stringify(config, null, 2) + '\n', { flag: 'wx' });
+    writeFileSync(temporary, JSON.stringify(stored, null, 2) + '\n', { flag: 'wx' });
     renameSync(temporary, target);
   } catch (error) {
     rmSync(temporary, { force: true });

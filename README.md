@@ -1,12 +1,14 @@
 # RPG Chronicle
 
-Application auto-hébergée pour enregistrer, transcrire et raconter des sessions de jeu de rôle sur Discord. Chaque campagne utilise son propre bot et ses propres données. Les traitements IA sont locaux. Les comptes-rendus approuvés peuvent être publiés dans Notion.
+Application auto-hébergée pour enregistrer, transcrire et raconter des sessions de jeu de rôle sur Discord. Chaque campagne stocke ses données séparément et peut utiliser un bot dédié ou Nilo. Les traitements IA sont locaux. Les comptes-rendus approuvés peuvent être publiés dans Notion.
 
 La capture multipiste sous DAVE a été vérifiée sous Windows. La régie permet de piloter la prise, puis de consulter et corriger la transcription. Voir le [guide de la régie](docs/VOICE_TEST.md).
 
 ## Démarrage
 
-Avec Node.js 24 et [Corepack](https://yarnpkg.com/corepack) installé, lancer depuis la racine du dépôt.
+Sous Windows, installe Node.js 24 avec npm, puis ouvre **RPG-Chronicle.cmd**. Au premier lancement, le lanceur installe les dépendances verrouillées et compile la régie. Une connexion Internet est nécessaire pendant cette installation. La configuration de Nilo se fait ensuite depuis la régie.
+
+Sur Linux ou pour les contrôles de développement, utiliser [Corepack](https://yarnpkg.com/corepack) depuis la racine du dépôt.
 
 ```text
 corepack yarn install --immutable
@@ -26,5 +28,7 @@ La [régie vocale locale](docs/VOICE_TEST.md#piloter-une-session-depuis-le-pc) p
 Sous Windows, ouvrir **RPG-Chronicle.cmd**, choisir la campagne puis le salon. Le bot associé est indiqué à côté du choix de campagne. La régie découvre les profils vocaux activés dans `local/campaigns/<campagne>/voice.json`. Les champs facultatifs `displayName` et `botName` personnalisent les libellés. Sous Linux, ouvrir la même régie avec `corepack yarn voice panel` après compilation.
 
 Le [profil générique Nilo](docs/GENERIC_PROFILE.md) est disponible dès le premier lancement. Il fournit une voix de conteur et des paramètres de transcription pour n’importe quelle table de jeu. Sa connexion Discord se configure localement.
+
+La régie écoute sur `127.0.0.1:47831`. La variable locale `RPG_PANEL_PORT` permet de choisir un autre port. Depuis la régie, crée une campagne ou configure Nilo pour la session générique.
 
 Pour partager deux textes validés, voir la [publication dans Notion](docs/NOTION_PUBLICATION.md).

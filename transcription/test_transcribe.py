@@ -4,10 +4,27 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from transcribe import name_corrector, transcribe_session
+from transcribe import name_corrector, split_on_silence, transcribe_session, transcription_terms
 
 
 class TranscriptionTest(unittest.TestCase):
+    def test_campaign_words_guide_decoding_and_general_words_only_correct(self):
+        names, aliases, hotwords = transcription_terms(
+            {"lexicon": ["Aurore"], "aliases": {"Auroreuh": "Aurore"}},
+            {"lexicon": ["Ronce"], "aliases": {"ronse": "Ronce"}},
+            {"lexicon": ["d’accord", "Ronse"], "aliases": {"daccor": "d’accord", "ronç": "Ronse"}},
+        )
+        self.assertEqual(hotwords, "Aurore, Ronce")
+        self.assertEqual(name_corrector(names, aliases)("auroreuh, ronse, daccor"), "Aurore, Ronce, d’accord")
+
+    def test_word_timing_splits_a_long_silence_without_changing_the_words(self):
+        word = lambda start, end, text: SimpleNamespace(start=start, end=end, word=text)
+        item = SimpleNamespace(start=0, end=3.1, text="Va bien. Puis oui.", words=[
+            word(0, .1, " Va"), word(.2, .5, " bien."),
+            word(2.2, 2.5, " Puis"), word(2.6, 3.1, " oui."),
+        ])
+        self.assertEqual(split_on_silence(item), [(0, .5, "Va bien."), (2.2, 3.1, "Puis oui.")])
+
     def test_campaign_names_are_bounded_and_unambiguous(self):
         fix = name_corrector(["Aurore"], {"Haut Rore": "Aurore"})
         self.assertEqual(fix("HAUT RORE, aurore, aurores."), "Aurore, Aurore, aurores.")

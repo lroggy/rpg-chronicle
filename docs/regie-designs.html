@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trois propositions pour la régie</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1eee8;color:#202720;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1080px,100%);margin:auto;padding:clamp(16px,4vw,48px)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,5vw,36px)}
+nav{margin:14px 0 24px;display:flex;gap:7px;flex-wrap:wrap}
+button,select{font:inherit;border:1px solid currentColor;border-radius:6px;padding:7px 12px;color:inherit;background:transparent}
+nav button{cursor:pointer}nav button[aria-pressed=true]{color:white;background:#2c4b3b}
+.preview{--paper:#fcfaf5;--ink:#203b30;--muted:#536459;--line:#cbd1c7;--action:#2d5a48;
+ padding:clamp(15px,3vw,26px);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:15px}
+.intro{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.intro h2{font:600 clamp(28px,5vw,42px)/1.1 Georgia,serif}
+.intro small,td small{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}
+.panel{min-width:0;padding:16px;border:1px solid var(--line);border-radius:9px}
+.capture,.tracks{grid-column:span 6}.history{grid-column:span 12}
+.panel h3{margin-bottom:10px;font-size:1rem}
+.bar{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.clock{font:600 36px/1 ui-monospace,monospace;font-variant-numeric:tabular-nums;margin:15px 0}
+.primary{background:var(--action);color:var(--paper);border-color:var(--action)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:left}
+td{padding:7px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:right}
+.line{display:flex;align-items:center;gap:16px}
+.pie{width:70px;aspect-ratio:1;border-radius:50%;flex:none;background:conic-gradient(#2c8a67 0 46%,#c97a39 46% 76%,#597cce 76%)}
+.legend{font-size:.875rem;flex:1}
+.title{display:inline-flex;align-items:center;gap:5px}
+.dot{width:7px;height:7px;background:#a4292f;border-radius:50%;display:inline-block}
+.studio{--paper:#1d252b;--ink:#f3f5f6;--muted:#becbd3;--line:#485862;--action:#aedec7}
+.studio .capture{grid-column:span 5}.studio .tracks{grid-column:span 7}
+.studio .intro h2,.compact .intro h2{font-family:system-ui,sans-serif}
+.journal{--paper:#fcf9f0;--ink:#3b4033;--muted:#626859;--line:#d6d1bc;--action:#555e39}
+.journal .history{grid-column:span 7;grid-row:span 2}.journal .capture,.journal .tracks{grid-column:span 5}
+.journal .history h3{font:600 26px Georgia,serif}
+.journal .history .bar{margin-top:24px}
+.compact .intro h2{font-size:28px}.compact .panel{padding:10px}.compact .clock{font-size:28px;margin:10px 0}
+.compact .capture{grid-column:span 4}.compact .tracks{grid-column:span 8}
+.compact td{padding:4px 0}
+@media(max-width:680px){.preview .grid>.panel{grid-column:1/-1;grid-row:auto}}
+</style>
+</head>
+<body>
+<main>
+<h1>Trois propositions pour la régie</h1>
+<nav aria-label="Comparer les propositions">
+<button type="button" aria-pressed="true" data-theme="studio">Studio</button>
+<button type="button" aria-pressed="false" data-theme="journal">Journal de séance</button>
+<button type="button" aria-pressed="false" data-theme="compact">Compact</button>
+</nav>
+<section class="preview studio" id="preview">
+<header class="intro"><div><small>RPG Chronicle</small><h2>Régie vocale</h2></div>
+<div class="bar"><label>Campagne <select><option>La Route des Brumes</option></select></label><small>Bot Nilo · Salon des joueurs</small></div></header>
+<div class="grid">
+<section class="panel capture"><h3 class="title"><span class="dot"></span>Enregistrement en cours</h3>
+<div class="clock">01:32:18</div><div class="bar"><button class="primary" type="button">Pause</button><button type="button">Terminer</button></div></section>
+<section class="panel tracks"><h3>Pistes à enregistrer</h3>
+<div class="line"><div class="pie" aria-hidden="true"></div>
+<table class="legend"><tbody><tr><td>Alba <small> · Lia</small></td><td>46 %</td></tr>
+<tr><td>Noé <small> · Orren</small></td><td>30 %</td></tr><tr><td>Sam <small> · Ysée</small></td><td>24 %</td></tr></tbody></table>
+</div></section>
+<section class="panel history"><h3>Bilan de session</h3>
+<label>Session à consulter <select><option>24/11/2026, 20:30 · 02:28:14</option></select></label>
+<div class="bar"><button class="primary" type="button">Relire et corriger</button><button type="button">Texte brut</button><button type="button">Comptes-rendus</button></div></section>
+</div>
+</section>
+</main>
+<script>
+const choices=[...document.querySelectorAll('nav button')];
+for(const button of choices)button.onclick=()=>{
+  document.getElementById('preview').className='preview '+button.dataset.theme;
+  for(const choice of choices)choice.setAttribute('aria-pressed',String(choice===button));
+};
+</script>
+</body>
+</html>

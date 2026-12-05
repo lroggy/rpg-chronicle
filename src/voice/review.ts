@@ -8,6 +8,12 @@ import { campaignParticipants, characterName } from './participants.js';
 export type Segment = { speakerId: string; startMs: number; endMs: number; text: string };
 const correctionsFile = 'transcript-corrections.json';
 const charactersFile = 'transcript-characters.json';
+const annotationsFile = 'transcript-annotations.json';
+const tags = ['hors-jeu', 'rp', 'action', 'mj', 'règles'] as const;
+const dispositions = ['included', 'excluded', 'deleted'] as const;
+type Tag = typeof tags[number];
+type Disposition = typeof dispositions[number];
+type Annotation = { tag?: Tag; disposition?: Disposition };
 
 function file(directory: string, name: string) {
   const path = join(directory, name);
@@ -30,7 +36,7 @@ function key(segment: Segment, index: number) {
   return createHash('sha256').update(JSON.stringify([index, speakerId, startMs, endMs, text])).digest('hex');
 }
 
-function readEdits(directory: string, name: string): Record<string, string> {
+function readEdits<T = string>(directory: string, name: string): Record<string, T> {
   try { return JSON.parse(readFileSync(file(directory, name), 'utf8')); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
@@ -38,7 +44,7 @@ function readEdits(directory: string, name: string): Record<string, string> {
   }
 }
 
-function writeEdits(directory: string, name: string, edits: Record<string, string>) {
+function writeEdits<T>(directory: string, name: string, edits: Record<string, T>) {
   const temporary = join(directory, randomUUID() + '.tmp');
   try {
     writeFileSync(temporary, JSON.stringify(edits, null, 2) + '\n', { flag: 'wx' });
@@ -46,17 +52,46 @@ function writeEdits(directory: string, name: string, edits: Record<string, strin
   } finally { rmSync(temporary, { force: true }); }
 }
 
+function reviewMark(text: string, annotation: Annotation = {}) {
+  const credit = /^\s*(?:sous[- ]titres (?:réalisés|créés|faits) par (?:la communauté d[’'])?amara\.org|transcription par amara\.org)[.!\s]*$/iu.test(text);
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const repetition = words.length >= 3 && words.every(word => word === words[0]);
+  return {
+    tag: annotation.tag ?? '',
+    disposition: annotation.disposition ?? (credit ? 'excluded' : 'included'),
+    flag: credit ? 'Crédit de sous-titres probable' : repetition ? 'Répétition à vérifier' : '',
+  };
+}
+
+export function reviewMarks(directory: string, original: Segment[], edited = original) {
+  const annotations = readEdits<Annotation>(directory, annotationsFile);
+  return original.map((segment, i) => reviewMark(edited[i].text, annotations[key(segment, i)]));
+}
+
 export function applyCorrections(directory: string, segments: Segment[]) {
   const corrections = readEdits(directory, correctionsFile);
   return segments.map((segment, index) => ({ ...segment, text: corrections[key(segment, index)] ?? segment.text }));
 }
 
-export function transcriptRevision(directory: string, original: Segment[]) {
+export function transcriptRevision(campaign: string, directory: string, original: Segment[]) {
   const segments = applyCorrections(directory, original);
+  const marks = reviewMarks(directory, original, segments);
+  const effective = marks.map(({ tag, disposition }) => [tag, disposition]);
+  const changed = marks.some(mark => mark.tag || mark.disposition !== 'included');
+  const participants = campaignParticipants(campaign);
+  const named = readEdits(directory, charactersFile);
+  const roles = original.map((segment, i) => {
+    const profile = participants.get(segment.speakerId);
+    const defaultCharacter = profile?.role === 'joueur'
+      ? profile.defaultCharacter ?? (profile.characters.length === 1 ? profile.characters[0] : '') : '';
+    return { role: profile?.role ?? '', character: named[key(segment, i)] || defaultCharacter };
+  });
+  const revisionInput = roles.some(({ role, character }) => role || character) ? [segments, effective, roles] :
+    changed ? [segments, effective] : segments;
   return {
-    segments,
+    segments, marks, roles,
     corrected: segments.filter((s, i) => original[i].text !== s.text).length,
-    revision: createHash('sha256').update(JSON.stringify(segments)).digest('hex'),
+    revision: createHash('sha256').update(JSON.stringify(revisionInput)).digest('hex'),
   };
 }
 
@@ -82,11 +117,36 @@ export function segmentAttributions(campaign: string, directory: string, segment
 export function review(campaign: string, id: string) {
   const { directory, segments } = transcriptSource(campaign, id);
   const attributions = segmentAttributions(campaign, directory, segments);
-  return applyCorrections(directory, segments).map((segment, index) => {
+  const edited = applyCorrections(directory, segments);
+  const marks = reviewMarks(directory, segments, edited);
+  return edited.map((segment, index) => {
     const { character, defaultSpeaker, speaker, charactersForPlayer } = attributions[index];
     return { ...segment, index, key: key(segments[index], index), original: segments[index].text,
-      character, defaultSpeaker, speaker, charactersForPlayer };
+      character, defaultSpeaker, speaker, charactersForPlayer, ...marks[index] };
   });
+}
+
+export function saveAnnotations(campaign: string, id: string, input: {
+  items: { index: number; key: string }[]; tag?: Tag | ''; disposition?: Disposition | '';
+}) {
+  const { directory, segments } = transcriptSource(campaign, id);
+  const { items, tag, disposition } = input ?? {};
+  if (!Array.isArray(items) || !items.length || items.length > 300 ||
+      (tag !== undefined && tag !== '' && !tags.includes(tag)) ||
+      (disposition !== undefined && disposition !== '' && !dispositions.includes(disposition)) ||
+      (tag === undefined && disposition === undefined)) throw new Error('Annotation invalide.');
+  const edits = readEdits<Annotation>(directory, annotationsFile);
+  for (const item of items) {
+    const segment = item && Number.isInteger(item.index) ? segments[item.index] : undefined;
+    if (!segment || key(segment, item.index) !== item.key) throw new Error('La transcription a changé. Recharge la page.');
+    const current = edits[item.key] ?? {};
+    const entry = { tag: tag === undefined ? current.tag : tag || undefined,
+      disposition: disposition === undefined ? current.disposition : disposition || undefined };
+    if (entry.tag || entry.disposition) edits[item.key] = entry;
+    else delete edits[item.key];
+  }
+  writeEdits(directory, annotationsFile, edits);
+  return { ok: true };
 }
 
 export function saveCharacter(campaign: string, id: string, change: { index: number; key: string; previous: string; character: unknown }) {
@@ -113,7 +173,7 @@ export function saveCorrection(campaign: string, id: string, change: { index: nu
   if (text === segment.text) delete corrections[change.key];
   else corrections[change.key] = text;
   writeEdits(directory, correctionsFile, corrections);
-  return { text };
+  return { text, ...reviewMark(text, readEdits<Annotation>(directory, annotationsFile)[change.key]) };
 }
 
 export async function audioExcerpt(campaign: string, id: string, index: number) {

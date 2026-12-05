@@ -5,9 +5,11 @@ import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { deleteSession, sessionList, sessionSummary, transcript } from './summary.js';
 import { processInBackground } from './process.js';
-import { audioExcerpt, review, saveCharacter, saveCorrection } from './review.js';
+import { audioExcerpt, review, saveAnnotations, saveCharacter, saveCorrection } from './review.js';
 import { addCampaignTerm } from './lexicon.js';
-import { genericProfilePath, readVoiceConfig } from './config.js';
+import { botChoices, discordToken, genericProfilePath, readVoiceConfig, type BotChoice } from './config.js';
+import { saveCampaignSetup } from './setup.js';
+import { saveParticipant } from './participants.js';
 import { chronicle } from './chronicle.js';
 import { notionDestination, publicationStatus, publishNotion } from './notion.js';
 import { readReports, saveReport } from './reports.js';
@@ -23,6 +25,8 @@ function campaignProfile(path: string) {
 }
 
 export async function dashboard(open = true) {
+  const port = open ? Number(process.env.RPG_PANEL_PORT ?? 47831) : 0;
+  if (!Number.isInteger(port) || port < (open ? 1 : 0) || port > 65535) throw new Error('Port de régie invalide.');
   const root = 'local/campaigns';
   const paths = existsSync(root) ? readdirSync(root, { withFileTypes: true })
     .filter(entry => entry.isDirectory()).map(entry => join(root, entry.name, 'voice.json')).filter(existsSync) : [];
@@ -37,13 +41,18 @@ export async function dashboard(open = true) {
     const builtin = campaignProfile(genericProfilePath);
     if (builtin) profiles.set('generique', builtin);
   }
-  const campaigns = [...profiles.values()].map(({ config, title }) => ({
-    id: config.campaign, title, bot: String(config.botName ?? config.applicationId),
-    needsSetup: config.campaign === 'generique' && (
-      ![config.applicationId, config.guildId, config.channelId, config.operatorId].every(id => /^\d{17,20}$/.test(id ?? '')) ||
-      !process.env[config.tokenEnv]),
-  }));
-  let selected = campaigns.length === 1 ? campaigns[0].id : '';
+  const choices = new Map<string, BotChoice>();
+  const campaigns = () => [...profiles.values()].map(({ config, title, path }) => {
+    const active = choices.has(config.campaign) ? readVoiceConfig(path, choices.get(config.campaign)) : config;
+    return {
+      id: config.campaign, title, bot: String(active.botName ?? active.applicationId), botChoice: active.selectedBot,
+      botChoices: (config.choices as BotChoice[]).map(id => ({ id, label: botChoices[id] })),
+      needsSetup: active.selectedBot === 'nilo' && (
+        ![active.applicationId, active.guildId, active.channelId, active.operatorId].every(id => /^\d{17,20}$/.test(id ?? '')) ||
+        !discordToken(active.tokenEnv)),
+    };
+  });
+  let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
   const html = readFileSync(new URL('../../ui/voice.html', import.meta.url));
   const reviewHtml = readFileSync(new URL('../../ui/review.html', import.meta.url));
   const reportsHtml = readFileSync(new URL('../../ui/reports.html', import.meta.url));
@@ -74,7 +83,36 @@ export async function dashboard(open = true) {
     try {
       const profile = profiles.get(selected);
       if (req.method === 'GET' && url.pathname === '/state') {
-        json({ campaigns, campaign: selected, channel, message, busy: busy || !!job || !!reportJob?.running, job, session: session?.snapshot() });
+        json({ campaigns: campaigns(), campaign: selected, channel, message, busy: busy || !!job || !!reportJob?.running, job, session: session?.snapshot() });
+      } else if (req.method === 'POST' && ['/campaign-setup','/participant'].includes(url.pathname) && req.headers.origin === origin) {
+        const setup = url.pathname === '/campaign-setup';
+        if (busy || job || (setup && session) || reportJob?.running) throw new Error('Une session ou un traitement est en cours.');
+        busy = true;
+        try {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += chunk.length;
+            if (size > 4000) throw new Error('Configuration trop longue.');
+            chunks.push(chunk);
+          }
+          const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          if (setup) {
+            const { campaign, file } = saveCampaignSetup(input);
+            const target = campaignProfile(file);
+            if (!target) throw new Error('Profil indisponible.');
+            profiles.set(campaign, target);
+            choices.delete(campaign);
+            selected = campaign;
+          } else {
+            const current = session?.snapshot();
+            if (!current || input?.campaign !== selected || input.session !== current.id ||
+                !current.participants.some(person => person.id === input.id)) throw new Error('Ce participant n’est plus disponible.');
+            saveParticipant(selected, input.id, input.profile);
+            session?.refreshParticipants();
+          }
+          json({ ok: true });
+        } finally { busy = false; }
       } else if (['/reports-data','/reports-generate','/reports-save','/reports-publish'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';
         const id = url.searchParams.get('id') ?? '';
@@ -120,7 +158,7 @@ export async function dashboard(open = true) {
             finally { publishing.delete(publicationKey); }
           }
         } else res.writeHead(404).end();
-      } else if (['/review-data', '/review-audio', '/review-save', '/review-lexicon', '/review-character'].includes(url.pathname)) {
+      } else if (['/review-data', '/review-audio', '/review-save', '/review-lexicon', '/review-character', '/review-annotations'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';
         const id = url.searchParams.get('id') ?? '';
         const reviewProfile = profiles.get(campaign);
@@ -129,7 +167,7 @@ export async function dashboard(open = true) {
         else if (req.method === 'GET' && url.pathname === '/review-audio') {
           const clip = await audioExcerpt(campaign, id, Number(url.searchParams.get('index') ?? NaN));
           res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': clip.length }).end(clip);
-        } else if (req.method === 'POST' && ['/review-save', '/review-lexicon', '/review-character'].includes(url.pathname) && req.headers.origin === origin) {
+        } else if (req.method === 'POST' && ['/review-save', '/review-lexicon', '/review-character', '/review-annotations'].includes(url.pathname) && req.headers.origin === origin) {
           const chunks: Buffer[] = [];
           let size = 0;
           for await (const chunk of req) {
@@ -140,6 +178,7 @@ export async function dashboard(open = true) {
           const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           if (url.pathname === '/review-lexicon') json(addCampaignTerm(reviewProfile.path, campaign, input));
           else if (url.pathname === '/review-character') json(saveCharacter(campaign, id, input));
+          else if (url.pathname === '/review-annotations') json(saveAnnotations(campaign, id, input));
           else json(saveCorrection(campaign, id, input));
         } else res.writeHead(404).end();
       } else if (req.method === 'GET' && ['/sessions','/summary','/transcript'].includes(url.pathname)) {
@@ -156,9 +195,10 @@ export async function dashboard(open = true) {
         if (!profile || (url.searchParams.has('campaign') && url.searchParams.get('campaign') !== selected)) {
           throw new Error('Choisis la campagne');
         }
-        if (campaigns.find(c => c.id === selected)?.needsSetup) throw new Error('Configurer le bot de Nilo.');
-        const { config, allowed } = profile;
-        const token = process.env[config.tokenEnv];
+        if (campaigns().find(c => c.id === selected)?.needsSetup) throw new Error('Configurer le bot de Nilo.');
+        const { allowed } = profile;
+        const config = readVoiceConfig(profile.path, choices.get(selected));
+        const token = discordToken(config.tokenEnv);
         if (!token) throw new Error('Token Discord absent');
         const channels = await new REST().setToken(token).get(Routes.guildChannels(config.guildId)) as APIChannel[];
         json(channels.filter(c => allowed.has(c.id) && c.type === ChannelType.GuildVoice)
@@ -175,6 +215,11 @@ export async function dashboard(open = true) {
             message = 'Hors du vocal';
           } else if (!profile || campaign !== selected) {
             throw new Error('Vérifie la campagne sélectionnée');
+          } else if (command === 'select-bot') {
+            if (session) throw new Error('Quitte le salon avant de changer de bot.');
+            const bot = url.searchParams.get('bot') as BotChoice;
+            if (!(profile.config.choices as BotChoice[]).includes(bot)) throw new Error('Bot indisponible.');
+            choices.set(selected, bot);
           } else if (command === 'delete-session') {
             const id = url.searchParams.get('id') ?? '';
             if (session) throw new Error('Quitte le salon avant de supprimer une session.');
@@ -196,7 +241,7 @@ export async function dashboard(open = true) {
             const { path, allowed } = profile;
             const id = url.searchParams.get('channel') ?? '';
             if (session || !allowed.has(id)) throw new Error('Salon indisponible');
-            session = await record(path, id, result => { session = undefined; channel = ''; message = result; });
+            session = await record(path, id, result => { session = undefined; channel = ''; message = result; }, choices.get(selected));
             channel = id;
           } else {
             if (!session) throw new Error('Rejoins d’abord un salon');
@@ -211,8 +256,10 @@ export async function dashboard(open = true) {
     }
   });
   await new Promise<void>((ok, fail) => {
-    server.once('error', fail);
-    server.listen(0, '127.0.0.1', ok);
+    server.once('error', error => fail((error as NodeJS.ErrnoException).code === 'EADDRINUSE'
+      ? new Error('Le port de la régie est déjà utilisé. Ouvre http://127.0.0.1:' + port + ' ou règle RPG_PANEL_PORT.')
+      : error));
+    server.listen(port, '127.0.0.1', ok);
   });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Adresse locale indisponible');

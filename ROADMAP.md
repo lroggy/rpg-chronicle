@@ -32,26 +32,21 @@ La publication Notion des deux textes approuvés est implémentée et vérifiée
 
 
 ---
-#TODO :
-- vérifier pourquoi encore autant d'erreur dans le dernier transcript de la partie Knight. Voir pour un meilleur model de transcript ?
-- faire en sorte que les corrections améliorent le Lexique. Séparer les erreur qui sont lié à vocabulaire spécifique de la campagne, et les erreur de transcript qui comprennent mal le français en géneral. Bouton pour tagger un terme comme étant spécifique à la campagne ?
-- continuer d'améliorer le découpage des vocaux, éviter de couper entre des phrases. Regrouper les ligne quand elles se suivent si elles ne sont pas séparé par de long silences. a l'inverse, couper les bloc si ils comportent un long silence / texte non intelligible.
-- taguer chaque réplique (possible dès le transcript ?) :
-    - Hors-jeu (discussion diverses, remarques HRP, blagues, ...)
-    - RP (le joueur incarne le personnage qui parle à la première personne), Action (le joueur décrit une action du personnage)
-    - Interaction MJ (le MJ décrit une scène, un joueur pose une question au MJ, ...)
-- travailler les instructions de génération de compte rendu
-- passer la campagne Knight sous le bot Nilo
-- rajouter une description à l'application discord Nilo, + une description visible sous discord
-- revoir les messages posté dans le chat discord pour moins spammer
-- boutons pour créer une campagne et selectionner son bot sur l'interface, fix bot Nilo sur la campagne générique + simplifier le process de création de campagne. Après le clonage du projet, il faut pouvoir lancer directement, configurer la campagne générique via l'interface, sans àvoir a faire de config à la main
-- Page "relire et corriger" : lors du clic sur une ligne, le bloc d'édition doit s'afficher en dessous de la ligne et pas en hautt de la page
-- Revoir le design global de la régie. Proposer plusieurs proto de design system a valider avec moi
-- faire en sorte que les paramètre de lexicon et aliases ne se retrouvent pas dans le voice.json ?
-- port fix, pourquoi avoir choisit de le changer à chaque lancement de la régie ?
-- possibilité de choisir plusieurs bot pour une même campagne ?
-- dans la page Relire et corriger, permettre de supprimer un bloc
-- dans la page Relire et corriger, permettre d'exclure un bloc ou un groupe de bloc de la session (ne sera pas pris en compte dans le résumé)
-- Dans l'interface, permettre de choisir le nom de personnage des participant sur discord
-- filtrer les segments absurdes, notamment les crédits de sous-titres inventés et les répétitions produites à la place d’un rire
-- Dans la page de relecture du transcript, mettre des couleur différentes selons les joueur ou identifier rapidement qui parle
+## Améliorations de la régie
+
+- [ ] Comparer Small et Medium sur une séance Knight relue. Les deux modèles ont été comparés sur GPU avec un [échantillon synthétique](docs/TRANSCRIPTION.md#comparatif-whisper-small-et-medium-sous-windows).
+- [x] Séparer les corrections de français général et les graphies de campagne. Les lexiques sont stockés en dehors de `voice.json` et les anciens champs restent lisibles.
+- [x] Regrouper les fragments proches d’une même voix et couper une réplique autour d’un silence long repéré dans les horodatages des mots.
+- [x] Étiqueter les répliques à la relecture. Hors-jeu, parole en personnage, action, interaction MJ et règles alimentent la génération.
+- [x] Renforcer les instructions du compte-rendu sur les faits établis, les déclarations, les intentions et les passages incertains.
+- [ ] Activer Nilo par défaut pour Knight dès que Nilo a accès au salon vocal autorisé.
+- [x] Renseigner la description de l’application Discord de Nilo.
+- [x] Réduire les messages de capture en réutilisant le panneau d’état et en supprimant les rappels d’arrivée redondants.
+- [x] Créer des campagnes et configurer le profil générique depuis la régie après installation. Nilo est l’identité Discord de la session générique.
+- [x] Permettre de choisir Nilo ou le bot dédié de la campagne pour la prise suivante.
+- [x] Ouvrir l’éditeur sous la réplique et distinguer les pistes par leur couleur.
+- [x] Supprimer une réplique avec restauration possible. Exclure une réplique ou une sélection de la génération.
+- [x] Associer les participants en vocal à leurs personnages depuis la régie.
+- [x] Proposer une adresse locale stable, avec port substituable en cas de conflit.
+- [ ] Valider un des [trois prototypes de régie](docs/regie-designs.html) avant de généraliser son design.
+- [x] Écarter les crédits de sous-titres probables de la génération et signaler les répétitions à vérifier.
