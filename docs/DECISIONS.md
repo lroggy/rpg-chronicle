@@ -26,6 +26,6 @@ Conserver par participant un flux de paquets Opus avec en-tête de six octets (m
 
 La régie écoute uniquement sur `127.0.0.1`, avec le port fixe `47831` et une surcharge par `RPG_PANEL_PORT`. Le port dynamique d’origine évitait les conflits pour les lancements simultanés. Il sert encore aux tests isolés.
 
-## ADR 006 — Navigateur d’ambiance en processus séparé
+## ADR 006 — Navigateur d’ambiance dans la régie Electron
 
-Electron héberge un onglet YouTube et une barre de commandes locale dans deux vues isolées. Seule la barre peut demander la capture audio, limitée à l’onglet intégré et déclenchée par un clic. Le PCM emprunte le même circuit que le partage web vers le bot déjà connecté. Le profil de navigation réside sous `local/ambiance-browser` et reste hors Git. La prise en charge du compte YouTube et de sa persistance doit être vérifiée en conditions réelles. [Capture audio dans Electron](https://www.electronjs.org/docs/latest/api/session#sessetdisplaymediarequesthandlerhandler-opts)
+Une fenêtre Electron héberge la régie locale et un onglet YouTube dans deux vues sandboxées. L’onglet occupe le bloc Ambiance et reste chargé quand le bloc se replie. Seule la régie peut demander sa capture audio, via un clic. Le PCM est transmis au bot déjà connecté par l’API locale. Le profil de navigation réside sous `local/ambiance-browser` et reste hors Git. [Vues Electron](https://www.electronjs.org/docs/latest/api/web-contents-view) · [Capture audio dans Electron](https://www.electronjs.org/docs/latest/api/session#sessetdisplaymediarequesthandlerhandler-opts)

@@ -444,42 +444,7 @@ test('régie locale : accueil hors vocal, origine des commandes et périmètre d
   `,directory()]);
 });
 
-test('Ambiance ouvre et ferme uniquement le lecteur officiel pour les URL vidéo YouTube', () => {
-  const { runInNewContext } = require('node:vm');
-  const { URL } = require('node:url');
-  const script = readFileSync(join(__dirname, '../ui/ambiance.js'), 'utf8').split('async function api')[0];
-  const elements = new Map();
-  const el = (id) => {
-    if (!elements.has(id)) elements.set(id, { hidden: true, removeAttribute(key) { delete this[key]; } });
-    return elements.get(id);
-  };
-  runInNewContext(script, { URL, document: { getElementById: el } });
-  const submit = (value) => {
-    el('videoUrl').value = value;
-    el('videoForm').onsubmit({ preventDefault() {} });
-  };
-  const id = 'M7lc1UVf-VE';
-  for (const url of [
-    'https://www.youtube.com/watch?v=' + id,
-    'https://youtu.be/' + id,
-    'https://www.youtube.com/shorts/' + id,
-  ]) {
-    submit(url);
-    expect(el('player').src).toBe('https://www.youtube.com/embed/' + id + '?autoplay=1');
-    expect(el('player').hidden).toBe(false);
-    expect(el('stopVideo').hidden).toBe(false);
-    el('stopVideo').onclick();
-    expect(el('player').src).toBeUndefined();
-    expect(el('player').hidden).toBe(true);
-  }
-  for (const url of ['http://youtu.be/' + id, 'https://youtu.be.example.test/' + id, 'https://www.youtube.com/playlist?list=' + id]) {
-    submit(url);
-    expect(el('player').src).toBeUndefined();
-    expect(el('videoError').textContent).toMatch(/YouTube/);
-  }
-});
-
-test('Ambiance démarre Discord uniquement avec le son local coupé et libère l’onglet à l’arrêt', async () => {
+test('Ambiance demande une capture sans écoute locale et libère l’onglet à l’arrêt', async () => {
   const { runInNewContext } = require('node:vm');
   const { AbortController, AbortSignal } = globalThis;
   const script = readFileSync(join(__dirname, '../ui/ambiance-broadcast.js'), 'utf8');
@@ -489,18 +454,19 @@ test('Ambiance démarre Discord uniquement avec le son local coupé et libère l
     return elements.get(id);
   };
   const requests = [];
-  let muted = false;
+  let hasAudio = false;
   let released = 0;
-  const video = { getSettings: () => ({ displaySurface: 'browser' }), stop() { released++; } };
-  const audio = { getSettings: () => ({ suppressLocalAudioPlayback: muted }), stop() { released++; } };
+  const video = { stop() { released++; } };
+  const audio = { stop() { released++; } };
   const globals = {
     AbortController, AbortSignal,
-    document: { getElementById: (id) => id === 'desktopNavigate' ? null : el(id) },
-    window: { addEventListener() {}, AudioWorkletNode: true },
+    document: { getElementById: el },
+    window: { addEventListener() {}, AudioWorkletNode: true, ambianceDesktop: {} },
     setInterval() {},
     navigator: { mediaDevices: { async getDisplayMedia(options) {
-      expect(options.audio).toEqual({ suppressLocalAudioPlayback: true, restrictOwnAudio: false });
-      return { getVideoTracks: () => [video], getAudioTracks: () => [audio], getTracks: () => [video, audio] };
+      expect(options.audio).toEqual({ suppressLocalAudioPlayback: true });
+      return { getVideoTracks: () => [video], getAudioTracks: () => hasAudio ? [audio] : [],
+        getTracks: () => hasAudio ? [video, audio] : [video] };
     } } },
     AudioContext: class {
       audioWorklet = { addModule() {} };
@@ -518,16 +484,69 @@ test('Ambiance démarre Discord uniquement avec le son local coupé et libère l
   };
   await runInNewContext(script + '\nupdateTarget()', globals);
   await el('broadcastStart').onclick();
-  expect(el('broadcastError').textContent).toMatch(/son local/);
+  expect(el('broadcastError').textContent).toMatch(/piste audio/);
   expect(requests).not.toContain('/ambiance/start?session=session');
-  expect(released).toBe(2);
-  muted = true;
+  expect(released).toBe(1);
+  hasAudio = true;
   await el('broadcastStart').onclick();
   expect(requests).toContain('/ambiance/start?session=session');
   expect(el('broadcastStatus').textContent).toMatch(/son local coupé/);
   el('broadcastStop').onclick();
   expect(requests).toContain('/ambiance/stop?id=flux');
-  expect(released).toBe(4);
+  expect(released).toBe(3);
+});
+
+test('le navigateur suit les dimensions du bloc Ambiance et se masque au repli', () => {
+  const { runInNewContext } = require('node:vm');
+  const script = readFileSync(join(__dirname, '../ui/ambiance-desktop.js'), 'utf8');
+  const elements = new Map(), frames = [], positions = [];
+  const el = (id) => {
+    if (!elements.has(id)) elements.set(id, {});
+    return elements.get(id);
+  };
+  const panel = el('ambiance');
+  panel.addEventListener = (_name, listener) => { panel.toggle = listener; };
+  el('ambianceViewport').getBoundingClientRect = () => ({ x: 30, y: -25.2, width: 900, height: 565 });
+  runInNewContext(script, {
+    document: { getElementById: el, querySelectorAll: () => [] },
+    ResizeObserver: class { observe() {} },
+    window: {
+      ambianceDesktop: { onAddress() {}, position: (bounds) => positions.push(bounds) },
+      requestAnimationFrame: (cb) => frames.push(cb), addEventListener() {},
+    },
+  });
+  frames.shift()();
+  panel.open = true;
+  panel.toggle();
+  frames.shift()();
+  panel.open = false;
+  panel.toggle();
+  frames.shift()();
+  expect(positions).toEqual([null, { x: 30, y: -25, width: 900, height: 565 }, null]);
+});
+
+test('la régie réserve une place pleine largeur au navigateur et protège son lancement', () => {
+  run(['--input-type=module', '-e', `
+    import { dashboard } from './dist/voice/dashboard.js';
+    import assert from 'node:assert/strict';
+    process.chdir(process.argv[1]);
+    const { origin, server } = await dashboard(false);
+    try {
+      const get = path => fetch(origin + path);
+      const post = (path, requestOrigin) => fetch(origin + path, { method: 'POST', headers: { origin: requestOrigin } });
+      const html = await (await get('/')).text();
+      assert.match(html, /<details id="ambiance"/);
+      assert.ok(html.includes('#ambiance{grid-column:1/-1}'));
+      assert.match(html, /id="ambianceViewport"/);
+      assert.doesNotMatch(html, /<iframe/);
+      assert.match(await (await get('/ambiance-broadcast.js')).text(), /getDisplayMedia/);
+      assert.equal((await get('/ambiance/desktop')).status, 404);
+      assert.equal(await (await get('/ambiance/status')).json(), null);
+      assert.equal((await post('/desktop/open', 'http://example.test')).status, 404);
+      assert.equal((await post('/ambiance/start', 'http://example.test')).status, 404);
+      assert.equal((await post('/ambiance/start', origin)).status, 409);
+    } finally { server.close(); server.closeAllConnections(); }
+  `, directory()]);
 });
 
 test('Ambiance encode le PCM en paquets Opus et isole les anciens partages', () => {
@@ -565,61 +584,6 @@ test('Ambiance encode le PCM en paquets Opus et isole les anciens partages', () 
     assert.equal(unsubscriptions, 2);
     assert.deepEqual(active, [true, false, true, false]);
   `]);
-});
-
-test('Ambiance autorise une chaîne Google en lecture seule et refuse de rejouer le callback', () => {
-  run(['--input-type=module', '-e', `
-    import { dashboard } from './dist/voice/dashboard.js';
-    import assert from 'node:assert/strict';
-    process.chdir(process.argv[1]);
-    process.env.RPG_YOUTUBE_CLIENT_ID = 'fake-client';
-    process.env.RPG_YOUTUBE_CLIENT_SECRET = 'fake-secret';
-    const fetchLocal = globalThis.fetch;
-    globalThis.fetch = async (url, options) => {
-      if (url === 'https://oauth2.googleapis.com/token') {
-        assert.equal(options.body.get('code'), 'one-time-code');
-        assert.equal(options.body.get('client_secret'), 'fake-secret');
-        return Response.json({ access_token: 'fake-token', expires_in: 3600 });
-      }
-      if (url === 'https://youtube.googleapis.com/youtube/v3/channels?part=snippet&mine=true') {
-        assert.equal(options.headers.Authorization, 'Bearer fake-token');
-        return Response.json({ items: [{ snippet: { title: 'Chaîne fictive' } }] });
-      }
-      return fetchLocal(url, options);
-    };
-    const { origin, server } = await dashboard(false);
-    try {
-      const get = path => fetch(origin + path);
-      const post = (path, requestOrigin = origin) => fetch(origin + path, { method: 'POST', headers: { origin: requestOrigin } });
-      const callback = state => fetch(origin + '/youtube/oauth/callback?' +
-        new URLSearchParams({ state, code: 'one-time-code' }), { redirect: 'manual' });
-      const status = async () => (await get('/youtube/account')).json();
-      assert.match(await (await get('/')).text(), /Lire sur ce PC/);
-      assert.match(await (await get('/ambiance/desktop')).text(), /Diffuser cet onglet/);
-      assert.match(await (await get('/ambiance-broadcast.js')).text(), /getDisplayMedia/);
-      assert.equal((await post('/ambiance/open-desktop', 'http://example.test')).status, 404);
-      assert.match(await (await get('/ambiance-worklet.js')).text(), /registerProcessor/);
-      assert.equal(await (await get('/ambiance/status')).json(), null);
-      assert.equal((await post('/ambiance/start', 'http://example.test')).status, 404);
-      assert.equal((await post('/ambiance/start')).status, 409);
-      assert.equal((await post('/youtube/authorize', 'http://example.test')).status, 404);
-      assert.deepEqual(await status(), { configured: true, account: null });
-      const auth = new URL((await (await post('/youtube/authorize')).json()).url);
-      assert.equal(auth.origin, 'https://accounts.google.com');
-      assert.equal(auth.searchParams.get('redirect_uri'), origin + '/youtube/oauth/callback');
-      assert.equal(auth.searchParams.get('scope'), 'https://www.googleapis.com/auth/youtube.readonly');
-      assert.equal(auth.searchParams.has('client_secret'), false);
-      assert.equal((await callback('other-state')).headers.get('location'), '/?youtube=expired#ambiance');
-      const result = await callback(auth.searchParams.get('state'));
-      assert.equal(result.status, 303);
-      assert.equal(result.headers.get('location'), '/?youtube=connected#ambiance');
-      assert.equal(result.headers.get('referrer-policy'), 'no-referrer');
-      assert.deepEqual(await status(), { configured: true, account: { channel: 'Chaîne fictive' } });
-      assert.equal((await callback(auth.searchParams.get('state'))).headers.get('location'), '/?youtube=expired#ambiance');
-      await post('/youtube/disconnect');
-      assert.deepEqual(await status(), { configured: true, account: null });
-    } finally { server.close(); server.closeAllConnections(); }
-  `, directory()]);
 });
 
 test('la télémétrie compte uniquement les octets audio effectivement écrits', () => {

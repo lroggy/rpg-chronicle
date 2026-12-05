@@ -2,9 +2,7 @@ const startButton = document.getElementById('broadcastStart');
 const stopButton = document.getElementById('broadcastStop');
 const status = document.getElementById('broadcastStatus');
 const error = document.getElementById('broadcastError');
-const desktopPage = document.getElementById('desktopNavigate');
-const embedded = Boolean(window.ambianceDesktop);
-const supported = (!desktopPage || embedded) && navigator.mediaDevices?.getDisplayMedia && window.AudioWorkletNode;
+const supported = window.ambianceDesktop && navigator.mediaDevices?.getDisplayMedia && window.AudioWorkletNode;
 let target = null;
 let selecting = false;
 let broadcast = null;
@@ -13,8 +11,8 @@ function render() {
   startButton.disabled = !supported || !target?.ready || selecting || Boolean(broadcast);
   stopButton.hidden = !broadcast;
   status.textContent = broadcast ? 'Diffusion vers ' + broadcast.channel + ' · son local coupé' :
-    selecting ? (embedded ? 'Connexion au son de cet onglet…' : 'Choisis l’onglet à partager dans le navigateur.') :
-    !supported ? 'La capture audio d’onglet est indisponible dans ce navigateur.' :
+    selecting ? 'Connexion au son de cet onglet…' :
+    !supported ? 'Régie de bureau requise' :
     target?.ready ? 'Salon Discord · ' + target.channel : 'Fais rejoindre un salon vocal au bot depuis la régie.';
 }
 
@@ -70,22 +68,12 @@ startButton.onclick = async () => {
   error.textContent = '';
   render();
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia(embedded ? {
+    stream = await navigator.mediaDevices.getDisplayMedia({
       video: true, audio: { suppressLocalAudioPlayback: true },
-    } : {
-      video: { displaySurface: 'browser' },
-      audio: { suppressLocalAudioPlayback: true, restrictOwnAudio: false },
-      preferCurrentTab: true, systemAudio: 'exclude', monitorTypeSurfaces: 'exclude', surfaceSwitching: 'exclude',
     });
     const [video] = stream.getVideoTracks();
     const [audio] = stream.getAudioTracks();
-    if (!video || !audio || (!embedded && video.getSettings().displaySurface !== 'browser')) {
-      throw new Error(embedded ? 'Le navigateur intégré ne fournit pas de piste audio.' :
-        'Sélectionne un onglet et coche le partage de l’audio.');
-    }
-    if (!embedded && audio.getSettings().suppressLocalAudioPlayback !== true) {
-      throw new Error('Le navigateur n’a pas coupé le son local. Réessaie dans Chrome ou Edge à jour.');
-    }
+    if (!video || !audio) throw new Error('Le navigateur intégré ne fournit pas de piste audio.');
     context = new AudioContext({ sampleRate: 48000 });
     await context.audioWorklet.addModule('/ambiance-worklet.js');
     const source = context.createMediaStreamSource(new MediaStream([audio]));

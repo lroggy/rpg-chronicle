@@ -2,11 +2,9 @@
 
 ## Non publié
 
-- Prototype de navigateur d’ambiance Electron avec page YouTube complète, profil local persistant et diffusion de son onglet vers le bot.
+- Navigateur d’ambiance intégré à la régie dans un bloc pleine largeur qui peut être replié pendant la diffusion Discord.
 
 - Coupure automatique du son local de l’onglet pendant sa diffusion sur Discord.
-
-- Bloc Ambiance intégré à la régie pour lire des vidéos YouTube sur le PC et diffuser le son d’un onglet Chrome ou Edge vers le salon vocal du bot.
 
 - Bloc IA locale et GPU dans la régie, avec modèles Ollama chargés, avancement de Whisper et mesures NVIDIA.
 

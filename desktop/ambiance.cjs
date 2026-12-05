@@ -1,4 +1,4 @@
-const { app, BaseWindow, Menu, session, WebContentsView, ipcMain } = require('electron');
+const { app, BaseWindow, Menu, session, shell, View, WebContentsView, ipcMain } = require('electron');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 
@@ -6,7 +6,7 @@ const homepage = 'https://www.youtube.com/';
 const origin = new URL(app.commandLine.getSwitchValue('ambiance-origin'));
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1' || !origin.port ||
     origin.href !== origin.origin + '/') throw new Error('Adresse de régie invalide.');
-const controlUrl = origin.origin + '/ambiance/desktop';
+const controlUrl = origin.origin + '/';
 const profile = join(__dirname, '../local/ambiance-browser');
 mkdirSync(profile, { recursive: true });
 app.setPath('userData', profile);
@@ -20,7 +20,7 @@ function youtubeAddress(input) {
       host === 'accounts.google.com' || host === 'consent.google.com') return url.href;
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) app.exit(2);
 else {
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
@@ -28,43 +28,57 @@ else {
     const browserSession = session.fromPartition(partition);
     const preferences = { partition, sandbox: true, contextIsolation: true, nodeIntegration: false };
     const window = new BaseWindow({ width: 1100, height: 800, minWidth: 820, minHeight: 450,
-      title: 'RPG Chronicle · Navigateur d’ambiance' });
-    const toolbar = new WebContentsView({ webPreferences: { ...preferences, preload: join(__dirname, 'preload.cjs') } });
-    const tab = new WebContentsView({ webPreferences: preferences });
-    const control = toolbar.webContents;
+      title: 'RPG Chronicle · Régie vocale' });
+    const dashboard = new WebContentsView({ webPreferences: {
+      ...preferences, backgroundThrottling: false, preload: join(__dirname, 'preload.cjs'),
+    } });
+    const tab = new WebContentsView({ webPreferences: { ...preferences, backgroundThrottling: false } });
+    const frame = new View();
+    frame.setVisible(false);
+    const control = dashboard.webContents;
     const site = tab.webContents;
-    window.contentView.addChildView(toolbar);
-    window.contentView.addChildView(tab);
+    window.contentView.addChildView(dashboard);
+    window.contentView.addChildView(frame);
+    frame.addChildView(tab);
     function layout() {
       const { width, height } = window.getContentBounds();
-      const controlsHeight = 166;
-      toolbar.setBounds({ x: 0, y: 0, width, height: controlsHeight });
-      tab.setBounds({ x: 0, y: controlsHeight, width, height: height - controlsHeight });
+      dashboard.setBounds({ x: 0, y: 0, width, height });
     }
     window.on('resize', layout);
     layout();
 
     // Both views need the same Chromium session for tab capture. Only the local
-    // toolbar may reach the regie, invoke native commands or request capture.
+    // dashboard may reach the regie, invoke native commands or request capture.
+    const isDashboard = (address) => {
+      const url = URL.parse(address);
+      return url?.origin === origin.origin && url.pathname === '/';
+    };
+    const isDashboardFrame = (source) => source === control.mainFrame && isDashboard(source?.url);
     browserSession.webRequest.onBeforeRequest((request, respond) => {
       const sameOrigin = URL.parse(request.url)?.origin === origin.origin;
       respond({ cancel: sameOrigin && request.webContentsId !== control.id });
     });
     browserSession.setPermissionCheckHandler((contents, permission) =>
-      contents === control && permission === 'display-capture' && control.getURL() === controlUrl);
+      contents === control && permission === 'display-capture' && isDashboard(control.getURL()));
     browserSession.setPermissionRequestHandler((contents, permission, respond) =>
-      respond(contents === control && permission === 'display-capture' && control.getURL() === controlUrl));
+      respond(contents === control && permission === 'display-capture' && isDashboard(control.getURL())));
     browserSession.setDisplayMediaRequestHandler((request, respond) => {
-      if (request.frame !== control.mainFrame || request.frame?.url !== controlUrl ||
+      if (!isDashboardFrame(request.frame) ||
           !request.userGesture || !request.audioRequested || !request.videoRequested ||
           site.isDestroyed() || !youtubeAddress(site.getURL())) { respond(null); return; }
       const frame = site.mainFrame;
       respond({ audio: frame, video: frame, enableLocalEcho: false });
     });
 
-    control.on('will-frame-navigate', event => { if (event.url !== controlUrl) event.preventDefault(); });
-    control.on('will-redirect', event => { if (event.url !== controlUrl) event.preventDefault(); });
-    control.setWindowOpenHandler(() => ({ action: 'deny' }));
+    control.on('will-frame-navigate', event => { if (!isDashboard(event.url)) event.preventDefault(); });
+    control.on('will-redirect', event => { if (!isDashboard(event.url)) event.preventDefault(); });
+    control.setWindowOpenHandler(({ url }) => {
+      const target = URL.parse(url);
+      if (target?.origin === origin.origin && ['/memory', '/review', '/reports', '/transcript-view'].includes(target.pathname)) {
+        void shell.openExternal(target.href).catch(() => {});
+      }
+      return { action: 'deny' };
+    });
     site.on('will-navigate', event => { if (!youtubeAddress(event.url)) event.preventDefault(); });
     site.on('will-redirect', event => { if (event.isMainFrame && !youtubeAddress(event.url)) event.preventDefault(); });
     const navigate = async (input) => {
@@ -84,10 +98,28 @@ else {
     site.on('did-navigate-in-page', announceAddress);
     control.on('did-finish-load', announceAddress);
     ipcMain.handle('ambiance:navigate', async (event, url) => {
-      if (event.sender !== control || event.senderFrame?.url !== controlUrl || event.senderFrame !== control.mainFrame) {
+      if (event.sender !== control || !isDashboardFrame(event.senderFrame)) {
         throw new Error('Navigation non autorisée.');
       }
       await navigate(url);
+    });
+    let loaded = false;
+    ipcMain.on('ambiance:position', (event, bounds) => {
+      if (event.sender !== control || !isDashboardFrame(event.senderFrame)) return;
+      if (!bounds) { frame.setVisible(false); return; }
+      const { x, y, width, height } = bounds;
+      if (![x, y, width, height].every(Number.isSafeInteger) || width < 1 || height < 1 || width > 10000 || height > 10000) return;
+      const viewport = dashboard.getBounds();
+      const left = Math.max(0, x), top = Math.max(0, y);
+      const right = Math.min(viewport.width, x + width), bottom = Math.min(viewport.height, y + height);
+      if (right <= left || bottom <= top) { frame.setVisible(false); return; }
+      frame.setBounds({ x: left, y: top, width: right - left, height: bottom - top });
+      tab.setBounds({ x: x - left, y: y - top, width, height });
+      frame.setVisible(true);
+      if (!loaded) {
+        loaded = true;
+        void navigate(homepage).catch(() => {});
+      }
     });
     app.on('second-instance', () => { if (window.isMinimized()) window.restore(); window.focus(); });
     window.on('closed', () => {
@@ -96,6 +128,5 @@ else {
       app.quit();
     });
     void control.loadURL(controlUrl).catch(() => app.quit());
-    void navigate(homepage).catch(() => {});
   }).catch(() => app.exit(1));
 }

@@ -17,10 +17,11 @@ import { readReports, saveReport } from './reports.js';
 import { searchCampaignMemory } from './memory.js';
 import { record } from './bot.js';
 import { machineStatus } from './runtime-status.js';
-import { youtubeAccount } from './youtube.js';
 import { ambianceChunk } from './ambiance.js';
-import { openAmbianceDesktop } from './ambiance-desktop.js';
+import { openDesktopWindow } from './desktop-window.js';
 import type { VoiceControls } from './controls.js';
+
+const desktopService = 'rpg-chronicle-desktop';
 
 function campaignProfile(path: string) {
   const config = readVoiceConfig(path);
@@ -61,12 +62,11 @@ export async function dashboard(open = true) {
   let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
   const pages = new Map([
     ['/', 'voice.html'], ['/review', 'review.html'], ['/reports', 'reports.html'], ['/transcript-view', 'transcript.html'],
-    ['/memory', 'memory.html'], ['/ambiance/desktop', 'ambiance-desktop.html'],
+    ['/memory', 'memory.html'],
   ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
-  const ambianceScripts = new Map(['ambiance.js', 'ambiance-worklet.js', 'ambiance-desktop.js', 'ambiance-broadcast.js'].map(name =>
+  const ambianceScripts = new Map(['ambiance-worklet.js', 'ambiance-desktop.js', 'ambiance-broadcast.js'].map(name =>
     ['/' + name, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
-  const youtube = youtubeAccount();
   const publishing = new Set<string>();
   let reportJob: { campaign: string; id: string; progress: string; running: boolean } | undefined;
   let session: VoiceControls | undefined;
@@ -75,17 +75,18 @@ export async function dashboard(open = true) {
   let channel = '';
   let busy = false;
   let origin = '';
+  async function openWindow() {
+    const child = await openDesktopWindow(origin);
+    child.once('exit', (code) => {
+      if (code === 0 && !session && !busy && !job && !reportJob?.running && !publishing.size) server.close();
+    });
+  }
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if ('http://' + req.headers.host !== origin) { res.writeHead(403).end(); return; }
     const url = new URL(req.url ?? '/', origin);
-    if (req.method === 'GET' && url.pathname === '/youtube/oauth/callback') {
-      const result = await youtube.complete(url.searchParams, origin + '/youtube/oauth/callback');
-      res.writeHead(303, { Location: '/?youtube=' + result + '#ambiance', 'Referrer-Policy': 'no-referrer' }).end();
-      return;
-    }
     if (req.method === 'GET' && url.pathname === '/ambiance') {
       res.writeHead(302, { Location: '/#ambiance' }).end();
       return;
@@ -117,17 +118,12 @@ export async function dashboard(open = true) {
             whisper: { model: profile.config.transcription?.model ?? 'faster-whisper-small', device: profile.config.transcription?.device ?? 'cuda' },
           } : undefined,
         });
-      } else if (req.method === 'GET' && url.pathname === '/youtube/account') {
-        json(youtube.status());
-      } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/youtube/authorize') {
-        json({ url: youtube.authorize(origin + '/youtube/oauth/callback') });
-      } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/youtube/disconnect') {
-        youtube.disconnect();
-        json(youtube.status());
       } else if (req.method === 'GET' && url.pathname === '/ambiance/status') {
         json(session?.ambiance.status() ?? null);
-      } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/ambiance/open-desktop') {
-        await openAmbianceDesktop(origin);
+      } else if (req.method === 'GET' && url.pathname === '/desktop/status') {
+        json(desktopService);
+      } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/desktop/open') {
+        await openWindow();
         json({ ok: true });
       } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/ambiance/start') {
         const voice = session?.ambiance;
@@ -339,22 +335,38 @@ export async function dashboard(open = true) {
       json({ error: error instanceof Error ? error.message : 'Commande impossible' });
     }
   });
-  await new Promise<void>((ok, fail) => {
-    server.once('error', error => fail((error as NodeJS.ErrnoException).code === 'EADDRINUSE'
-      ? new Error('Le port de la régie est déjà utilisé. Ouvre http://127.0.0.1:' + port + ' ou règle RPG_PANEL_PORT.')
-      : error));
-    server.listen(port, '127.0.0.1', ok);
-  });
+  try {
+    await new Promise<void>((ok, fail) => {
+      server.once('error', fail);
+      server.listen(port, '127.0.0.1', ok);
+    });
+  } catch (error) {
+    if (!open || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+    const existing = 'http://127.0.0.1:' + port;
+    try {
+      const reply = await fetch(existing + '/desktop/status', { signal: AbortSignal.timeout(2000) });
+      if (reply.ok && await reply.json() === desktopService) {
+        const reopened = await fetch(existing + '/desktop/open', {
+          method: 'POST', headers: { origin: existing }, signal: AbortSignal.timeout(2500),
+        });
+        if (reopened.ok) return;
+      }
+    } catch { /* The port may belong to another application. */ }
+    throw new Error('Le port de régie est déjà utilisé. Ouvre ' + existing + ' ou règle RPG_PANEL_PORT.', { cause: error });
+  }
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Adresse locale indisponible');
   origin = 'http://127.0.0.1:' + address.port;
   console.log('Interface locale : ' + origin);
   if (open) {
-    const windows = process.platform === 'win32';
-    const child = spawn(windows ? 'rundll32.exe' : 'xdg-open',
-      windows ? ['url.dll,FileProtocolHandler', origin] : [origin], { detached: true, stdio: 'ignore', windowsHide: true });
-    child.on('error', () => console.log('Ouvre le lien affiché ci-dessus.'));
-    child.unref();
+    try { await openWindow(); }
+    catch {
+      const windows = process.platform === 'win32';
+      const child = spawn(windows ? 'rundll32.exe' : 'xdg-open',
+        windows ? ['url.dll,FileProtocolHandler', origin] : [origin], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.on('error', () => console.log('Ouvre le lien affiché ci-dessus.'));
+      child.unref();
+    }
   }
   return { origin, server };
 }

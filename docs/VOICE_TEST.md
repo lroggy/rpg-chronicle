@@ -14,27 +14,13 @@ corepack yarn voice panel
 
 Dans la régie, sélectionner la campagne et le salon, puis cliquer sur **Rejoindre**. Le bot arrive en pause et publie ses boutons. Chaque personne clique sur **Je consens**. Le responsable clique sur **Démarrer / reprendre**. Le bot vérifie la présence d'un code DAVE actif avant le démarrage et pendant la capture. Tout participant peut refuser et suspendre ainsi la prise. Une arrivée ou un départ ordinaire laisse les autres pistes en cours. En mode Discord la nouvelle voix devient enregistrable après son accord. Une reconnexion vocale demande de nouveaux accords. Le bouton **Terminer** clôt la session. En cas d'arrêt du processus, relancer le bot crée une nouvelle session.
 
-## Lecteur YouTube dans Ambiance
+## Navigateur d’ambiance dans la régie
 
-Dans le bloc **Ambiance** de la régie, colle l’URL d’une vidéo et clique sur **Lire sur ce PC**. Le lecteur officiel utilise la session YouTube de ton navigateur et la sortie audio habituelle du PC. Certaines vidéos interdisent la lecture intégrée. Le lien sous le lecteur permet de les ouvrir sur YouTube.
+Relance **RPG-Chronicle.cmd**, puis déplie le bloc **Ambiance** dans la régie de bureau. Le navigateur à un onglet s’ouvre sur YouTube. Tu peux te connecter directement sur le site. Le profil de navigation persiste dans `local/ambiance-browser`. [Navigateurs compatibles avec la connexion Google](https://support.google.com/accounts/answer/7675428?hl=fr)
 
-Pour autoriser un compte Google dans la régie et y afficher le nom de sa chaîne, active **YouTube Data API v3** dans Google Cloud et crée un client OAuth de type **Application Web**. Ajoute l’URI de redirection exacte `http://127.0.0.1:47831/youtube/oauth/callback` en utilisant le port de la régie si tu l’as modifié. Si l’application OAuth est en mode test, ajoute ton compte à la liste des utilisateurs de test.
+Fais rejoindre le salon par le bot et vérifie qu’il détient la permission **Parler**. Lance une ambiance que tu peux diffuser et clique sur **Diffuser cet onglet sur Discord**. L’application sélectionne l’onglet et coupe sa sortie locale. La régie ne transmet aucune image et ne sauvegarde pas le flux partagé.
 
-Renseigne `RPG_YOUTUBE_CLIENT_ID` et `RPG_YOUTUBE_CLIENT_SECRET` dans le fichier privé `.env`, relance la régie puis clique sur **Autoriser avec Google**. L’autorisation en lecture seule sert uniquement à identifier la chaîne. Pour te connecter au lecteur lui-même, utilise **Ouvrir mon compte sur YouTube** dans le même navigateur. [Règles de l’API YouTube](https://developers.google.com/youtube/terms/developer-policies)
-
-## Diffuser une ambiance dans Discord
-
-Fais rejoindre le salon par le bot sélectionné dans la régie. Il lui faut la permission **Parler** dans ce salon. Ouvre **Ambiance** dans Chrome ou Edge, puis clique sur **Diffuser un onglet sur Discord**. Sélectionne l’onglet où joue un son que tu peux diffuser et coche **Partager l’audio de l’onglet**. Pendant le partage, la lecture locale de cet onglet est coupée et le bot diffuse son audio dans le salon. À l’arrêt du partage, le son de l’onglet revient sur le PC. La régie ne transmet aucune image et ne sauvegarde pas le flux partagé.
-
-Clique sur **Arrêter la diffusion**, arrête le partage dans le navigateur ou ferme l’onglet de la régie pour couper le son côté Discord. La pause de la capture vocale laisse la diffusion en cours. En cas de coupure vocale, lance un nouveau partage après la reconnexion.
-
-Pour valider en conditions réelles, demande à une deuxième personne de confirmer qu’elle entend le son, démarre et mets en pause la capture vocale pendant la lecture, puis vérifie que l’export ne contient aucune piste au nom du bot. Les micros des participants peuvent reprendre le son joué sur leurs haut-parleurs.
-
-## Essayer le navigateur d’ambiance intégré
-
-Relance **RPG-Chronicle.cmd**, puis clique sur **Ouvrir le navigateur d’ambiance** dans la régie. Si l’exécutable Electron manque, son téléchargement démarre au premier clic. Le prototype ouvre YouTube dans une fenêtre séparée à un seul onglet. Le profil de navigation persiste dans `local/ambiance-browser`. Connecte-toi sur la page Google si elle l’autorise, puis ferme et rouvre la fenêtre pour vérifier que ton compte reste connecté. Google peut bloquer la connexion dans un navigateur intégré. [Google](https://support.google.com/accounts/answer/7675428?hl=fr)
-
-Fais rejoindre le salon par le bot, lance une ambiance que tu peux diffuser et clique sur **Diffuser cet onglet sur Discord** dans la fenêtre Electron. L’application sélectionne son onglet automatiquement et coupe sa sortie locale pendant le partage. **Arrêter la diffusion** restitue le son au PC. Vérifie l’écoute dans le salon, puis démarre et mets en pause l’enregistrement depuis la régie pendant la diffusion.
+Replie **Ambiance** ou mets la capture des voix en pause pour vérifier que la diffusion continue. **Arrêter la diffusion** restitue le son au PC. Avec une deuxième personne, confirme l’écoute sur Discord et vérifie qu’aucune piste ne correspond au bot dans l’export.
 
 ## Écouter et valider
 

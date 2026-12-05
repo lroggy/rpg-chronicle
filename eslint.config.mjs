@@ -6,11 +6,11 @@ export default defineConfig([
   { ignores: ['dist/**', 'coverage/**', '.yarn/**', '.venv/**', 'models/**', 'local/**', 'data/**', 'private/**'] },
   js.configs.recommended,
   {
-    files: ['ui/ambiance.js', 'ui/ambiance-broadcast.js', 'ui/ambiance-desktop.js'],
+    files: ['ui/ambiance-broadcast.js', 'ui/ambiance-desktop.js'],
     languageOptions: { globals: {
       AbortController: 'readonly', AbortSignal: 'readonly', AudioContext: 'readonly', AudioWorkletNode: 'readonly',
-      document: 'readonly', fetch: 'readonly', history: 'readonly', location: 'readonly', MediaStream: 'readonly',
-      navigator: 'readonly', setInterval: 'readonly', URL: 'readonly', URLSearchParams: 'readonly', window: 'readonly',
+      document: 'readonly', fetch: 'readonly', MediaStream: 'readonly', ResizeObserver: 'readonly',
+      navigator: 'readonly', setInterval: 'readonly', window: 'readonly',
     } },
   },
   {

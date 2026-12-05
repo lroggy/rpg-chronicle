@@ -6,15 +6,13 @@
 .campaign-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
 #campaignSetup{margin:0 0 10px}
 .studio-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:10px}
-.live-controls{display:grid;min-width:0;gap:10px}
+#report,#runtimeMonitor,#ambiance{grid-column:1/-1}
+#runtimeMonitor summary,#ambiance summary{display:list-item;cursor:pointer}
 #ambiance form{margin:0;padding:0;border:0}
-#videoUrl{flex:1 1 16rem;min-width:0}
-#player:not([hidden]){display:block;width:100%;aspect-ratio:16/9;min-height:200px;border:0;margin:12px 0 8px}
-#ambiance details{margin-top:12px}
+#ambianceControls{padding-top:10px}
+#desktopAddress{flex:1 1 18rem;min-width:0}
+#ambianceViewport{height:clamp(440px,65vh,680px);margin-top:10px;background:var(--line)}
 #ambiance p:empty{display:none}
-#accountStatus{margin:8px 0}
-#report,#runtimeMonitor{grid-column:1/-1}
-#runtimeMonitor summary{display:list-item;cursor:pointer}
 .runtime-summary{display:inline-flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
 .runtime-summary span{font-size:.875rem;color:var(--muted)}
 #runtimeActivity[data-active=true]{color:var(--action)}
@@ -63,7 +61,7 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <div class="control"><label for="botChoice">Bot Discord</label><select id="botChoice" aria-describedby="bot"></select></div>
 <button id="newCampaign">Créer une campagne</button>
 <button id="setupGeneric" hidden>Configurer Nilo</button>
-<a id="openMemory" class="button-link" hidden>Mémoire de campagne</a>
+<a id="openMemory" class="button-link" target="_blank" rel="noopener" hidden>Mémoire de campagne</a>
 <a class="button-link" href="#ambiance">Ambiance</a>
 </div>
 </header>
@@ -94,7 +92,6 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <p id="sessionNotice" role="status"></p>
 <p id="error" role="alert"></p>
 <div class="studio-grid">
-<div class="live-controls">
 <section class="panel" aria-labelledby="captureTitle">
 <h2 id="captureTitle">Capture vocale</h2>
 <label for="channel">Salon vocal</label><div class="bar"><select id="channel"></select><button id="join">Rejoindre</button><button id="reload" title="Actualiser les salons">Actualiser</button></div>
@@ -103,42 +100,6 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <time id="clock" title="Durée enregistrée">00:00</time>
 <div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
 <small id="hint"></small></section>
-<section id="ambiance" class="panel" aria-labelledby="ambianceTitle">
-<h2 id="ambianceTitle">Ambiance</h2>
-<button id="openAmbianceDesktop" type="button">Ouvrir le navigateur d’ambiance</button>
-<p id="ambianceDesktopFeedback" role="status"></p>
-<form id="videoForm">
-  <label for="videoUrl">URL de la vidéo YouTube</label>
-  <div class="bar"><input id="videoUrl" type="url" required maxlength="2000" placeholder="https://www.youtube.com/watch?v=…">
-  <button class="primary" type="submit">Lire sur ce PC</button>
-  <button id="stopVideo" type="button" hidden>Arrêter la vidéo</button></div>
-</form>
-<p id="videoError" role="alert"></p>
-<iframe id="player" title="Lecteur vidéo YouTube" referrerpolicy="strict-origin-when-cross-origin"
-  allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen hidden></iframe>
-<a id="openYouTube" href="https://www.youtube.com/" target="_blank" rel="noopener" hidden>Ouvrir cette vidéo sur YouTube</a>
-<details id="broadcastDetails" open>
-<summary><strong>Diffusion Discord</strong></summary>
-<p id="broadcastStatus" role="status">Recherche du salon vocal…</p>
-<p id="broadcastError" role="alert"></p>
-<div class="bar">
-<button id="broadcastStart" type="button" disabled>Diffuser un onglet sur Discord</button>
-<button id="broadcastStop" type="button" hidden>Arrêter la diffusion</button>
-</div>
-<small>Dans Chrome ou Edge, choisis l’onglet à diffuser et coche le partage de son audio.</small>
-</details>
-<details id="youtubeAccount">
-<summary><strong>Compte YouTube</strong></summary>
-<p id="accountStatus" role="status">Vérification de la configuration…</p>
-<p id="accountError" role="alert"></p>
-<div class="bar">
-<button id="connect" type="button" hidden>Autoriser avec Google</button>
-<button id="disconnect" type="button" hidden>Déconnecter de la régie</button>
-<a href="https://www.youtube.com/" target="_blank" rel="noopener">Ouvrir mon compte sur YouTube</a>
-</div>
-</details>
-</section>
-</div>
 <section class="panel"><h2>Pistes à enregistrer</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small>
 <form id="participantForm" hidden>
 <h3 id="participantName"></h3>
@@ -155,6 +116,28 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <div><small id="participationEmpty"></small><ul id="participationLegend"></ul></div>
 </div>
 </figure></section>
+<details id="ambiance" class="panel">
+<summary><span class="runtime-summary"><strong>Ambiance</strong><span id="broadcastStatus" role="status"></span></span></summary>
+<div id="ambianceControls" hidden>
+<form id="desktopNavigate" class="bar" aria-label="Adresse YouTube">
+<input id="desktopAddress" type="url" aria-label="Adresse du site" value="https://www.youtube.com/" required maxlength="4096">
+<button type="submit">Ouvrir</button>
+<button id="desktopHome" type="button">Accueil YouTube</button>
+</form>
+<div class="bar">
+<button id="broadcastStart" class="primary" type="button" disabled>Diffuser cet onglet sur Discord</button>
+<button id="broadcastStop" type="button" hidden>Arrêter la diffusion</button>
+</div>
+<p id="broadcastError" role="alert"></p>
+<p id="desktopError" role="alert"></p>
+<div id="ambianceViewport"></div>
+</div>
+<div id="ambianceBrowserFallback" hidden>
+<p>Le navigateur d’ambiance est disponible dans la régie de bureau.</p>
+<button id="openDesktop" type="button">Ouvrir la régie de bureau</button>
+<p id="desktopLaunchStatus" role="status"></p>
+</div>
+</details>
 <details id="runtimeMonitor" class="panel">
 <summary><span class="runtime-summary"><strong>IA locale et GPU</strong><span id="runtimeActivity"></span><span id="runtimeGpuSummary"></span></span></summary>
 <div class="runtime-details">
@@ -579,4 +562,4 @@ el('runtimeMonitor').addEventListener('toggle',()=>{
 });
 setInterval(refreshMachine,4000);
 el('reload').onclick=channels;render();refresh();setInterval(refresh,1000);
-</script><script type="module" src="/ambiance.js"></script><script type="module" src="/ambiance-broadcast.js"></script></body></html>
+</script><script type="module" src="/ambiance-desktop.js"></script><script type="module" src="/ambiance-broadcast.js"></script></body></html>

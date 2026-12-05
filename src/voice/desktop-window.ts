@@ -10,7 +10,7 @@ const systemVariables = new Set([
   'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY',
 ]);
 
-export async function openAmbianceDesktop(origin: string) {
+export async function openDesktopWindow(origin: string) {
   let executable: string;
   try { executable = require.resolve('electron/cli.js'); }
   catch { throw new Error('Electron est absent. Relance le lanceur RPG Chronicle pour installer les dépendances.'); }
@@ -21,4 +21,5 @@ export async function openAmbianceDesktop(origin: string) {
     { env, windowsHide: true, stdio: 'inherit' });
   await once(child, 'spawn');
   child.unref();
+  return child;
 }
