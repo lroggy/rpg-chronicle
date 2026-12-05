@@ -67,13 +67,13 @@ function setMediaVolume(value, action, duration, target) {
   media().forEach(apply);
 }
 
-async function applyMediaVolume(contents, percent, action = 'volume') {
+async function applyMediaVolume(contents, percent, action = 'volume', duration = fadeDuration) {
   if (contents.isDestroyed() || (percent === null && action === 'volume')) return;
   const url = audioSource(contents.getURL());
   if (!url) return;
   const value = percent === null ? null : percent / 100;
   await contents.executeJavaScriptInIsolatedWorld(1001, [{
-    code: `(${setMediaVolume})(${JSON.stringify(value)}, ${JSON.stringify(action)}, ${fadeDuration}, ${JSON.stringify(url.href)})`,
+    code: `(${setMediaVolume})(${JSON.stringify(value)}, ${JSON.stringify(action)}, ${duration}, ${JSON.stringify(url.href)})`,
   }]).catch(() => {});
 }
 

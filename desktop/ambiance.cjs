@@ -82,23 +82,25 @@ else {
     site.on('will-redirect', event => { if (event.isMainFrame && !audioSource(event.url)) event.preventDefault(); });
     let loaded = false;
     let ambianceVolume = null;
+    let ambianceFadeDuration = fadeDuration;
     let navigation = 0;
-    let fadeOnLoad = false;
+    let fadeOnLoad = null;
     const navigate = async (input) => {
       const url = audioSource(input);
       if (!url) throw new Error('Saisis l’adresse HTTPS d’un site web ou d’un fichier audio.');
       const request = ++navigation;
       const transition = loaded;
+      const duration = ambianceFadeDuration;
       loaded = true;
-      if (transition && !site.isLoadingMainFrame()) {
-        await Promise.race([applyMediaVolume(site, ambianceVolume, 'out'), delay(fadeDuration + 400, undefined, { ref: false })]);
+      if (transition && duration > 0 && !site.isLoadingMainFrame()) {
+        await Promise.race([applyMediaVolume(site, ambianceVolume, 'out', duration), delay(duration + 400, undefined, { ref: false })]);
       }
       if (request !== navigation || site.isDestroyed()) return;
-      fadeOnLoad = transition;
+      fadeOnLoad = transition ? duration : null;
       try { await site.loadURL(url.href); }
       catch (problem) {
         if (request !== navigation) return;
-        fadeOnLoad = false;
+        fadeOnLoad = null;
         void applyMediaVolume(site, ambianceVolume, 'restore');
         throw problem;
       }
@@ -115,19 +117,24 @@ else {
     site.on('did-navigate-in-page', announceAddress);
     control.on('did-finish-load', announceAddress);
     const updateDocumentVolume = () => {
-      const action = fadeOnLoad ? 'in' : 'volume';
-      fadeOnLoad = false;
-      void applyMediaVolume(site, ambianceVolume, action);
+      const duration = fadeOnLoad;
+      fadeOnLoad = null;
+      const action = duration === null ? 'volume' : duration === 0 ? 'restore' : 'in';
+      void applyMediaVolume(site, ambianceVolume, action, duration ?? fadeDuration);
     };
     site.on('dom-ready', updateDocumentVolume);
     site.on('did-navigate-in-page', event => {
-      if (event.isMainFrame && fadeOnLoad) updateDocumentVolume();
+      if (event.isMainFrame && fadeOnLoad !== null) updateDocumentVolume();
     });
+    const acceptsAmbianceSetting = (event, percent) => event.sender === control && isDashboardFrame(event.senderFrame) &&
+      Number.isInteger(percent) && percent >= 0 && percent <= 100;
     ipcMain.on('ambiance:volume', (event, percent) => {
-      if (event.sender !== control || !isDashboardFrame(event.senderFrame) ||
-          !Number.isInteger(percent) || percent < 0 || percent > 100) return;
+      if (!acceptsAmbianceSetting(event, percent)) return;
       ambianceVolume = percent;
       void applyMediaVolume(site, ambianceVolume);
+    });
+    ipcMain.on('ambiance:fade', (event, percent) => {
+      if (acceptsAmbianceSetting(event, percent)) ambianceFadeDuration = percent * fadeDuration / 50;
     });
     ipcMain.handle('ambiance:navigate', async (event, url) => {
       if (event.sender !== control || !isDashboardFrame(event.senderFrame)) {

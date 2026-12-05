@@ -220,18 +220,22 @@ function installMusicLibrary() {
   void load();
 }
 
+function bindAmbianceSlider(id, storageKey, apply) {
+  const slider = document.getElementById(id);
+  const output = document.getElementById(id + 'Value');
+  const update = () => {
+    output.textContent = slider.value + ' %';
+    apply(Number(slider.value));
+  };
+  const stored = window.localStorage.getItem(storageKey);
+  if (stored !== null) { slider.value = stored; update(); }
+  slider.oninput = () => { update(); window.localStorage.setItem(storageKey, slider.value); };
+}
+
 if (desktop) {
   document.getElementById('ambianceControls').hidden = false;
-  const volume = document.getElementById('ambianceVolume');
-  const volumeValue = document.getElementById('ambianceVolumeValue');
-  const volumeKey = 'rpg.ambiance.volume';
-  const setVolume = () => {
-    volumeValue.textContent = volume.value + ' %';
-    desktop.setVolume(Number(volume.value));
-  };
-  const storedVolume = window.localStorage.getItem(volumeKey);
-  if (storedVolume !== null) { volume.value = storedVolume; setVolume(); }
-  volume.oninput = () => { setVolume(); window.localStorage.setItem(volumeKey, volume.value); };
+  bindAmbianceSlider('ambianceVolume', 'rpg.ambiance.volume', desktop.setVolume);
+  bindAmbianceSlider('ambianceFade', 'rpg.ambiance.fade', desktop.setFade);
   installMusicLibrary();
   let pending = false;
   function reposition() {

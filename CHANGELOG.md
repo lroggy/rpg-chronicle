@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Curseur d’intensité du fondu dans Ambiance, de la transition immédiate à 1,2 s par phase.
+
 - Sources web HTTPS dans Ambiance, y compris les pages de lecture Suno, Notion et Spotify et les liens audio directs.
 
 - Fondu de sortie et d’entrée lors des changements de morceau depuis la régie.

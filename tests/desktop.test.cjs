@@ -86,6 +86,14 @@ test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau mor
   expect(next.volume).toBeCloseTo(0.6);
   await applyMediaVolume({ ...contents, getURL: () => address + '&stale=1' }, 60, 'out');
   expect(next.volume).toBeCloseTo(0.6);
+  const slowFade = applyMediaVolume(contents, 60, 'out', 1200);
+  advance(600);
+  expect(next.volume).toBeCloseTo(0.3);
+  advance(600);
+  await slowFade;
+  expect(next.volume).toBe(0);
+  await applyMediaVolume(contents, 60, 'restore', 0);
+  expect(next.volume).toBeCloseTo(0.6);
 });
 
 test('les pages de séance et leurs liens internes restent dans Electron', () => {

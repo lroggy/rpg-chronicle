@@ -5,4 +5,5 @@ contextBridge.exposeInMainWorld('ambianceDesktop', {
   onAddress: (listener) => ipcRenderer.on('ambiance:address', (_event, url) => listener(url)),
   position: (bounds) => ipcRenderer.send('ambiance:position', bounds),
   setVolume: (percent) => ipcRenderer.send('ambiance:volume', percent),
+  setFade: (percent) => ipcRenderer.send('ambiance:fade', percent),
 });

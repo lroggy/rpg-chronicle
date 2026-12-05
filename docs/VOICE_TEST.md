@@ -46,7 +46,7 @@ Le bot encode la musique en Opus stéréo à 48 kHz, avec un débit cible de 128
 
 Le curseur **Volume d’ambiance** agit sur les médias HTML de la page avant la diffusion. Il sert aussi bien pendant l’écoute locale que pendant le partage Discord. La régie mémorise le dernier réglage.
 
-Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le fondu diminue le volume du lecteur de la page actuelle sur environ 600 ms, puis le remonte quand le média suivant commence à jouer.
+Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le curseur **Intensité du fondu** règle la durée de la baisse et de la remontée. À 0 % le fondu est désactivé. À 50 %, chaque phase dure environ 600 ms, et à 100 %, elle dure 1,2 s. Le nouveau morceau remonte jusqu’au réglage **Volume d’ambiance** dès qu’il commence à jouer. La régie mémorise l’intensité choisie.
 
 ## Écouter et valider
 
