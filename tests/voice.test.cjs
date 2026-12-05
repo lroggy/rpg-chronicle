@@ -73,12 +73,12 @@ test('le temps au-dessus du seuil ignore les paquets silencieux et les sons faib
   `);
 });
 
-test('la relecture garde un tour entier et respecte les changements de voix et de personnage', () => {
+test('la relecture garde les tours entiers et sélectionne les répliques visibles dans les deux sens', () => {
   const { runInNewContext } = require('node:vm');
   const { URLSearchParams } = require('node:url');
   const fragment = readFileSync(join(__dirname, '../ui/review.html'), 'utf8')
     .split('<script>')[1].split('function visibleTurns')[0];
-  const turnsFor = runInNewContext(fragment + '\nturnsFor', {
+  const { turnsFor, selectionRange } = runInNewContext(fragment + '\n({ turnsFor, selectionRange })', {
     URLSearchParams, location: { search: '' }, document: { getElementById: () => ({}) },
   });
   const segments = Array.from({ length: 41 }, (_, index) => ({
@@ -94,6 +94,9 @@ test('la relecture garde un tour entier et respecte les changements de voix et d
   expect(turnsFor(segments, false).map(turn => [turn.id, turn.items.length]))
     .toEqual([[0, 41], [42, 1], [43, 1], [44, 1]]);
   expect(turnsFor(segments, true).map(turn => turn.id)).toEqual([0, 41, 42, 43, 44]);
+  expect(selectionRange(segments, 39, 43, false)).toEqual([39, 40, 42, 43]);
+  expect(selectionRange(segments, 43, 39, false)).toEqual([39, 40, 42, 43]);
+  expect(selectionRange(segments, 39, 43, true)).toEqual([39, 40, 41, 42, 43]);
 });
 
 test('le camembert de la régie affiche les parts cumulées et se réinitialise entre les sessions', () => {

@@ -82,7 +82,7 @@ const el=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
 const pageSize=12;
 const editor=el('editor'), editorHome=editor.parentElement;
-let segments=[], page=0, selected, saving=false;
+let segments=[], page=0, selected, editorOpen=false, saving=false, selectionAnchor;
 const checked=new Set(), rows=new Map(), turnRows=new Map(), speakerColors=new Map();
 const palette=['#2e6652','#974737','#355e91','#805520','#763f7d','#386679','#67732e'];
 const tagNames={'hors-jeu':'Hors-jeu',rp:'Parole en personnage',action:'Action',mj:'Interaction MJ','règles':'Règles'};
@@ -109,7 +109,23 @@ function turnsFor(items,showDeleted){
   }
   return turns.filter(turn=>turn.items.length);
 }
+function selectionRange(items,first,last,showDeleted){
+  const start=Math.min(first,last), end=Math.max(first,last);
+  return items.filter(item=>item.index>=start&&item.index<=end&&(showDeleted||item.disposition!=='deleted'))
+    .map(item=>item.index);
+}
 function visibleTurns(){return turnsFor(segments,el('showDeleted').checked)}
+function setSegmentChecked(index,isChecked,extend){
+  const range=extend&&selectionAnchor!==undefined
+    ?selectionRange(segments,selectionAnchor,index,el('showDeleted').checked):[index];
+  for(const item of range){
+    if(isChecked)checked.add(item);
+    else checked.delete(item);
+  }
+  selectionAnchor=index;
+  for(const [item,entry] of rows)entry.check.checked=checked.has(item);
+  bulk();
+}
 function showPageOf(item){
   if(!item)return;
   const index=visibleTurns().findIndex(turn=>turn.items.includes(item));
@@ -123,8 +139,9 @@ function segmentRow(item){
     const stamp=document.createElement('small'), text=document.createElement('span');
     line.className='line';check.type='checkbox';
     check.setAttribute('aria-label','Sélectionner la réplique à '+timestamp(item.startMs));
-    check.onchange=()=>{if(check.checked)checked.add(item.index);else checked.delete(item.index);bulk()};
-    button.className='segment-text';button.onclick=()=>select(item);
+    check.onclick=event=>setSegmentChecked(item.index,check.checked,event.shiftKey);
+    button.className='segment-text';button.onclick=()=>select(item,true);
+    button.setAttribute('aria-controls','editor');
     listen.className='listen';listen.textContent='Écouter';
     listen.setAttribute('aria-label','Écouter la réplique à '+timestamp(item.startMs));
     listen.onclick=()=>listenTo(item);
@@ -136,7 +153,9 @@ function segmentRow(item){
     item.disposition==='deleted'?'Supprimée':item.disposition==='excluded'?'Exclue de la génération':'',
     item.text!==item.original?'Corrigée':''].filter(Boolean).join(' · ');
   entry.text.textContent=item.text;
-  entry.button.setAttribute('aria-current',String(item===selected));
+  const expanded=editorOpen&&item===selected;
+  entry.button.setAttribute('aria-current',String(expanded));
+  entry.button.setAttribute('aria-expanded',String(expanded));
   entry.button.disabled=entry.check.disabled=entry.listen.disabled=saving;
   entry.check.checked=checked.has(item.index);
   return entry.row;
@@ -186,7 +205,7 @@ function list(){
     entry.row.remove();
     turnRows.delete(id);
   }
-  const active=selected&&rows.get(selected.index);
+  const active=editorOpen&&selected&&rows.get(selected.index);
   editor.hidden=!active;
   if(active&&editor.parentElement!==active.row)active.row.append(editor);
   if(!active&&!el('audio').paused)el('audio').pause();
@@ -219,11 +238,16 @@ async function annotate(items, changes){
     for(const item of updated)Object.assign(segments[item.index],item);
     if(selected)updateMarkControls();
     for(const item of items)checked.delete(item.index);
+    if(items.some(item=>item.index===selectionAnchor))selectionAnchor=undefined;
   }catch(error){el('error').textContent=error.message}
   finally{saving=false;list()}
 }
-function select(item){
-  if(item===selected)return true;
+function select(item,toggle=false){
+  if(item===selected){
+    editorOpen=toggle?!editorOpen:true;
+    list();
+    return true;
+  }
   if(selected&&el('correction').value!==selected.text){
     el('error').textContent='Enregistre ta correction ou rétablis le texte avant de changer de réplique.';
     return;
@@ -232,7 +256,7 @@ function select(item){
     el('error').textContent='Enregistre le personnage ou rétablis la valeur du champ avant de changer de réplique.';
     return;
   }
-  selected=item;
+  selected=item;editorOpen=true;
   el('error').textContent='';
   el('saved').textContent='';
   el('audioError').textContent='';
@@ -292,11 +316,11 @@ el('attribution').onsubmit=async event=>{
 el('tag').onchange=()=>{if(selected)void annotate([selected],{tag:el('tag').value})};
 el('disposition').onclick=()=>{if(selected)void annotate([selected],{disposition:selected.disposition==='included'?'excluded':'included'})};
 el('deleteLine').onclick=()=>{if(selected)void annotate([selected],{disposition:'deleted'})};
-el('selectPage').onclick=()=>{for(const index of rows.keys())checked.add(index);list()};
-el('clearSelection').onclick=()=>{checked.clear();list()};
+el('selectPage').onclick=()=>{for(const index of rows.keys())checked.add(index);selectionAnchor=undefined;list()};
+el('clearSelection').onclick=()=>{checked.clear();selectionAnchor=undefined;list()};
 el('excludeSelection').onclick=()=>void annotate([...checked].map(index=>segments[index]),{disposition:'excluded'});
 el('restoreSelection').onclick=()=>void annotate([...checked].map(index=>segments[index]),{disposition:'included'});
-el('showDeleted').onchange=()=>{showPageOf(selected);list()};
+el('showDeleted').onchange=()=>{selectionAnchor=undefined;showPageOf(selected);list()};
 el('reset').onclick=()=>{
   el('correction').value=selected.original;
   el('saved').textContent='Enregistre pour confirmer.';

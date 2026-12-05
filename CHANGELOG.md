@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Repli de l’éditeur au second clic et sélection par plage avec Maj + clic dans la relecture.
+
 - Relecture structurée par tours de parole, avec correction et écoute séparées pour chaque segment.
 
 - Liste de bots nommés et choix du bot par défaut dans chaque profil vocal.
