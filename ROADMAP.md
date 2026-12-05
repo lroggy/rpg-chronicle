@@ -29,27 +29,3 @@ Un premier atelier de relecture permet d’écouter une réplique, de corriger s
 La régie génère et permet de valider deux brouillons à partir d’une séance brute ou corrigée. Une correction après génération rend la validation obsolète. La fidélité sur une partie longue reste à mesurer.
 
 La publication Notion des deux textes approuvés est implémentée et vérifiée contre une API simulée. La recette sur une base Notion réelle reste à faire.
-
-
----
-## Améliorations de la régie
-
-- [ ] Comparer Small et Medium sur une séance Knight relue. Les deux modèles ont été comparés sur GPU avec un [échantillon synthétique](docs/TRANSCRIPTION.md#comparatif-whisper-small-et-medium-sous-windows).
-- [x] Séparer les corrections de français général et les graphies de campagne. Les lexiques sont stockés en dehors de `voice.json` et les anciens champs restent lisibles.
-- [x] Regrouper les fragments proches d’une même voix et couper une réplique autour d’un silence long repéré dans les horodatages des mots.
-- [x] Étiqueter les répliques à la relecture. Hors-jeu, parole en personnage, action, interaction MJ et règles alimentent la génération.
-- [x] Renforcer les instructions du compte-rendu sur les faits établis, les déclarations, les intentions et les passages incertains.
-- [x] Sélectionner Nilo par défaut pour Knight et vérifier l’accès au salon auprès de Discord.
-- [x] Renseigner la description de l’application Discord de Nilo.
-- [x] Réduire les messages de capture en réutilisant le panneau d’état et en supprimant les rappels d’arrivée redondants.
-- [x] Créer des campagnes et configurer le profil générique depuis la régie après installation. Nilo est l’identité Discord de la session générique.
-- [x] Choisir par nom parmi les bots déclarés dans le profil de chaque campagne pour la prise suivante.
-- [x] Ouvrir l’éditeur sous la réplique et distinguer les pistes par leur couleur.
-- [x] Présenter la relecture par tours de parole et conserver l’édition et l’écoute de chaque segment.
-- [x] Supprimer une réplique avec restauration possible. Exclure une réplique ou une sélection de la génération.
-- [x] Associer les participants en vocal à leurs personnages depuis la régie.
-- [x] Proposer une adresse locale stable, avec port substituable en cas de conflit.
-- [x] Adopter le design Studio pour la régie vocale à la suite du choix parmi les [trois prototypes](docs/regie-designs.html).
-- [x] Appliquer Studio à la relecture, au dialogue horodaté et aux comptes-rendus.
-- [x] Donner la priorité aux fins de phrase lors du regroupement et recoller les fragments compatibles lors des nouvelles transcriptions.
-- [x] Écarter les crédits de sous-titres probables de la génération et signaler les répétitions à vérifier.
