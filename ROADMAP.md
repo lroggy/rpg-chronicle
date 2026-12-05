@@ -7,7 +7,7 @@
 | 2. Enregistrement multicampagne | À faire après validation DAVE | Deux bots issus du même code tournent en parallèle avec des configurations distinctes. Désactiver ou faire tomber l'un laisse l'autre actif. Vérifier les refus hors périmètre, retraits d'accord, reconnexions, écritures progressives et récupération après arrêt forcé. Tester le cloisonnement stockage, secrets et accès système. |
 | 3. Transcription locale | Premier essai CUDA réussi sur prises solo et duo, qualité à relire | Un échantillon français consenti produit du JSON segmenté, daté, attribué et trié, avec chevauchements conservés. Une relance à partir des pistes ne nécessite pas Discord. Le lexique est configurable. Une inférence CTranslate2 sur le GPU de l'hôte est mesurée. |
 | 4. Compte-rendu et chronique | À faire | Une session longue dépasse le contexte d'une requête et fournit deux livrables distincts. Un jeu annoté teste faits, hypothèses, intentions, règles et hors-jeu. Les faits renvoient à leur source et les incertitudes sont visibles. |
-| 5. Notion et mémoire | À faire | Un timeout après création suivi d'une relance laisse une seule page par session. Les deux textes approuvés y figurent. Une question cite les sessions accessibles, refuse les secrets MJ ou d'une autre campagne et signale les lacunes. Les fiches existantes exigent une validation humaine. |
+| 5. Notion et mémoire | Publication testée en simulation, recherche locale des faits validés | Un timeout après création suivi d'une relance laisse une seule page par session. Les deux textes approuvés y figurent. Une question cite les sessions accessibles, refuse les secrets MJ ou d'une autre campagne et signale les lacunes. Les fiches existantes exigent une validation humaine. |
 | 6. Exploitation et portabilité | À faire | Installation documentée et exécution native vérifiées sur Windows. Installation et tests sur Linux, rétention, sauvegarde/restauration et reprise des travaux validées. |
 
 Pour le prototype, conserver versions exactes, durée, liste des scénarios, état DAVE et résultats d'écoute/décodage. Si l'audio manque, se corrompt ou se mélange, documenter le résultat et évaluer un autre adaptateur avec le même protocole de test.
@@ -29,3 +29,5 @@ Un premier atelier de relecture permet d’écouter une réplique, de corriger s
 La régie génère et permet de valider deux brouillons à partir d’une séance brute ou corrigée. Une correction après génération rend la validation obsolète. La fidélité sur une partie longue reste à mesurer.
 
 La publication Notion des deux textes approuvés est implémentée et vérifiée contre une API simulée. La recette sur une base Notion réelle reste à faire.
+
+La régie permet de rechercher des mots-clés dans les comptes-rendus factuels validés d’une campagne et d’ouvrir les séances sources. La prochaine étape est d’utiliser ces sources pour répondre à une question avec citations, puis de définir les autorisations côté Discord.

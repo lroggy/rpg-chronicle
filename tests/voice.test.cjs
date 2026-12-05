@@ -844,12 +844,67 @@ test('une installation neuve ouvre la régie avec Nilo sans identifiants Discord
         botChoices:[{id:'nilo',label:'Nilo'}],needsSetup:true}]);
       const channels=await fetch(origin+'/channels?campaign=generique');
       assert.match((await channels.json()).error,/Configurer le bot/);
-      for (const route of ['/','/review','/reports','/transcript-view']) {
+      for (const route of ['/','/review','/reports','/transcript-view','/memory']) {
         assert.ok((await (await fetch(origin+route)).text()).includes('href="/studio.css"'));
       }
       const style=await fetch(origin+'/studio.css');
       assert.ok(style.headers.get('content-type').startsWith('text/css'));
       assert.ok((await style.text()).includes('color-scheme: dark'));
+    } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
+});
+
+test('la mémoire de campagne recherche uniquement les comptes-rendus factuels validés et actuels', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import {mkdirSync,writeFileSync} from 'node:fs';
+    import {resolve} from 'node:path';
+    import {dashboard} from './dist/voice/dashboard.js';
+    import {readReports,saveReport} from './dist/voice/reports.js';
+    import {transcriptRevision} from './dist/voice/review.js';
+    process.chdir(process.argv[1]);
+    for (const campaign of ['aurore','nuit']) {
+      const profile='local/campaigns/'+campaign;
+      mkdirSync(profile+'/mj',{recursive:true});
+      writeFileSync(profile+'/voice.json',JSON.stringify({campaign,applicationId:'123',tokenEnv:'TEST'}));
+      writeFileSync(profile+'/mj/secrets-mj.md','Érable secret');
+    }
+    const makeSession=(campaign,suffix,text,kind)=>{
+      const id='00000000-0000-4000-8000-00000000000'+suffix;
+      const path=resolve('data',campaign,id);
+      mkdirSync(path,{recursive:true});
+      writeFileSync(path+'/events.jsonl',JSON.stringify({type:'pause',reason:'fin demandée',ms:1000}));
+      const segments=[{speakerId:'10000000000000001',startMs:0,endMs:1000,text:'Brouillon de parole'}];
+      const transcript={campaign,sessionId:id,segments};
+      writeFileSync(path+'/transcript.json',JSON.stringify(transcript));
+      writeFileSync(path+'/chronicle.json',JSON.stringify({transcriptRevision:transcriptRevision(campaign,path,segments).revision,
+        chronique:'Chronique confidentielle',faits:[{kind:'événement',fact:'Érable brouillon',sources:[1]}],segments:[{id:1,startMs:0}]}));
+      const {report}=readReports(campaign,id);
+      if(kind)saveReport(campaign,id,{draftId:report.draftId,version:report.version,kind,text,approve:true});
+      return {id,path,transcript};
+    };
+    const approved=makeSession('aurore',1,'Érable près du pont.','facts');
+    makeSession('aurore',2,'Érable fantastique','story');
+    makeSession('aurore',3,'Érable brouillon','');
+    const outdated=makeSession('aurore',4,'Érable ancien','facts');
+    outdated.transcript.segments[0].text='Une nouvelle version';
+    writeFileSync(outdated.path+'/transcript.json',JSON.stringify(outdated.transcript));
+    makeSession('nuit',5,'Érable dans une autre campagne.','facts');
+    const {origin,server}=await dashboard(false);
+    const memory=(campaign,q='')=>fetch(origin+'/memory-data?'+new URLSearchParams({campaign,q}));
+    try {
+      const response=await memory('aurore','ERABLE pont');
+      assert.equal(response.status,200);
+      const {results}=await response.json();
+      assert.deepEqual(results.map(result=>[result.id,result.excerpts]),[[approved.id,['Érable près du pont.']]]);
+      assert.ok(results[0].approvedAt&&results[0].date);
+      const broad=await (await memory('aurore','érable')).json();
+      assert.deepEqual(broad.results.map(result=>result.id),[approved.id]);
+      assert.equal((await (await memory('aurore','secret')).json()).results.length,0);
+      const other=await (await memory('nuit','érable')).json();
+      assert.deepEqual(other.results[0].excerpts,['Érable dans une autre campagne.']);
+      assert.equal((await memory('../nuit')).status,409);
+      assert.equal((await memory('aurore','x'.repeat(121))).status,409);
     } finally {server.close();server.closeAllConnections()}
   `,directory()]);
 });

@@ -14,6 +14,7 @@ import { saveParticipant } from './participants.js';
 import { chronicle } from './chronicle.js';
 import { notionDestination, publicationStatus, publishNotion } from './notion.js';
 import { readReports, saveReport } from './reports.js';
+import { searchCampaignMemory } from './memory.js';
 import { record } from './bot.js';
 import type { VoiceControls } from './controls.js';
 
@@ -56,6 +57,7 @@ export async function dashboard(open = true) {
   let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
   const pages = new Map([
     ['/', 'voice.html'], ['/review', 'review.html'], ['/reports', 'reports.html'], ['/transcript-view', 'transcript.html'],
+    ['/memory', 'memory.html'],
   ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
   const publishing = new Set<string>();
@@ -116,6 +118,10 @@ export async function dashboard(open = true) {
           }
           json({ ok: true });
         } finally { busy = false; }
+      } else if (req.method === 'GET' && url.pathname === '/memory-data') {
+        const campaign = url.searchParams.get('campaign') ?? '';
+        if (!profiles.has(campaign)) throw new Error('Campagne indisponible');
+        json(await searchCampaignMemory(campaign, url.searchParams.get('q') ?? ''));
       } else if (['/reports-data','/reports-generate','/reports-save','/reports-publish'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';
         const id = url.searchParams.get('id') ?? '';

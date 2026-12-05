@@ -43,6 +43,7 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <div class="control"><label for="botChoice">Bot Discord</label><select id="botChoice" aria-describedby="bot"></select></div>
 <button id="newCampaign">Créer une campagne</button>
 <button id="setupGeneric" hidden>Configurer Nilo</button>
+<a id="openMemory" class="button-link" hidden>Mémoire de campagne</a>
 </div>
 </header>
 <form id="campaignSetup" class="panel" hidden>
@@ -129,6 +130,8 @@ function render(){
  if(!pending)picker.value=state.campaign||'';
  picker.disabled=locked||!!s||!list.length;
  const profile=list.find(c=>c.id===state.campaign);
+ el('openMemory').hidden=!profile;
+ if(profile)el('openMemory').href='/memory?'+new URLSearchParams({campaign:profile.id});
  el('setupGeneric').hidden=profile?.id!=='generique';
  el('setupGeneric').disabled=el('newCampaign').disabled=locked||!!s;
  const botChoice=el('botChoice');

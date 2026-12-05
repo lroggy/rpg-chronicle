@@ -32,3 +32,5 @@ Le [profil générique Nilo](docs/GENERIC_PROFILE.md) est disponible dès le pre
 La régie écoute sur `127.0.0.1:47831`. La variable locale `RPG_PANEL_PORT` permet de choisir un autre port. Depuis la régie, crée une campagne ou configure Nilo pour la session générique.
 
 Pour partager deux textes validés, voir la [publication dans Notion](docs/NOTION_PUBLICATION.md).
+
+**Mémoire de campagne** recherche des mots-clés dans les comptes-rendus factuels validés de la campagne sélectionnée. Chaque résultat renvoie à la séance source.

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mémoire de campagne · RPG Chronicle</title>
+<link rel="stylesheet" href="/studio.css">
+<style>
+form{margin:0 0 16px}
+.search-field{width:min(28rem,100%)}
+.result{margin:12px 0}
+.excerpt{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body><main>
+<header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1>Mémoire de campagne</h1></div>
+<a class="button-link" href="/">Régie vocale</a></header>
+<form id="search" class="panel">
+<label for="query">Rechercher dans les comptes-rendus factuels validés</label>
+<div class="bar"><input id="query" class="search-field" type="search" maxlength="120" placeholder="Personnage, lieu ou mot-clé">
+<button id="submit" class="primary" type="submit">Rechercher</button></div>
+</form>
+<p id="status" role="status"></p>
+<p id="error" role="alert"></p>
+<div id="results"></div>
+</main><script>
+const el=id=>document.getElementById(id);
+const campaign=new URLSearchParams(location.search).get('campaign')||'';
+const date=new Intl.DateTimeFormat('fr',{dateStyle:'long',timeStyle:'short'});
+el('campaign').textContent=campaign;
+
+async function search(){
+  const query=el('query').value.trim();
+  el('submit').disabled=true;
+  el('error').textContent='';
+  el('results').replaceChildren();
+  el('status').textContent='Recherche en cours…';
+  try{
+    const response=await fetch('/memory-data?'+new URLSearchParams({campaign,q:query}));
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Mémoire indisponible.');
+    for(const result of data.results){
+      const article=document.createElement('article');
+      article.className='panel result';
+      const title=document.createElement('h2');
+      const source=document.createElement('a');
+      source.href='/reports?'+new URLSearchParams({campaign,id:result.id});
+      source.textContent='Séance du '+date.format(new Date(result.date));
+      title.append(source);
+      article.append(title);
+      for(const text of result.excerpts){
+        const paragraph=document.createElement('p');
+        paragraph.className='excerpt';
+        paragraph.textContent=text;
+        article.append(paragraph);
+      }
+      el('results').append(article);
+    }
+    const count=data.results.length;
+    el('status').textContent=(count?count+(count===1?' séance affichée.':' séances affichées.'):
+      query?'Aucun extrait validé ne correspond à la recherche.':'Aucun compte-rendu factuel validé.')+
+      (data.unavailable?' Certaines séances sont illisibles.':'');
+  }catch(error){el('status').textContent='';el('error').textContent=error.message}
+  finally{el('submit').disabled=false}
+}
+el('search').onsubmit=event=>{event.preventDefault();void search()};
+void search();
+</script></body></html>

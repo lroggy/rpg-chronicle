@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Recherche locale dans les comptes-rendus factuels validés, avec lien vers leur séance source.
+
 - Pagination synchronisée en haut et en bas de la page de relecture.
 
 - Blocs de dialogue repliables dans la relecture, avec accès aux fragments et à leurs corrections.
