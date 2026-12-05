@@ -70,6 +70,10 @@ Pour une répétition technique identifiée par le MJ, ajouter le champ sessionT
 
 ## Relire et corriger une réplique
 
+**Texte corrigé** est accessible dans le bilan et dans la relecture. L’aperçu permet de copier ou télécharger `transcript-corrige.txt` en UTF-8. Il contient le dialogue agrégé avec les corrections et les attributions enregistrées. Les répliques exclues de la génération, les répliques supprimées et les pistes exclues de la génération sont écartées. Le document contient uniquement les prises de parole, avec le nom du personnage, le rôle MJ ou un libellé générique comme « Voix 2 ». Les horodatages et identifiants Discord de la régie restent dans les données techniques.
+
+Le fichier du dossier de la séance est actualisé à chaque enregistrement d’une correction, d’une attribution, d’une exclusion ou d’une restauration depuis la régie. Il est également produit en fin de transcription et recalculé à l’ouverture de l’export.
+
 La liste **Session à consulter** affiche la date, l’heure et la durée totale de chaque session, pauses comprises. Le signe « ≥ » indique que la durée correspond au dernier repère du journal d’une session sans clôture.
 
 Dans le **Bilan de session**, sélectionne une séance puis clique sur **Supprimer la session** pour effacer définitivement son dossier local après confirmation. Les pistes audio, transcriptions, corrections, comptes-rendus et sauvegardes rangés dans ce dossier sont supprimés ensemble.

@@ -33,7 +33,8 @@ li article{margin:6px 0 10px 21px;padding:clamp(10px,2vw,20px);background:var(--
 </head>
 <body><main>
 <header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1>Relire la transcription</h1></div>
-<a class="button-link" href="/">Régie vocale</a></header>
+<div class="bar"><a class="button-link" href="/">Régie vocale</a>
+<a class="button-link" id="openCorrectedTranscript" target="_blank" rel="noopener">Texte corrigé</a></div></header>
 <p id="error" role="alert"></p>
 <article id="editor" class="panel" hidden>
 <h2 id="selection"></h2>
@@ -96,6 +97,10 @@ const checked=new Set(), rows=new Map(), turnRows=new Map(), speakerColors=new M
 const palette=Array.from({length:8},(_,i)=>'var(--speaker-'+(i+1)+')');
 const tagNames={'hors-jeu':'Hors-jeu',rp:'Parole en personnage',action:'Action',mj:'Interaction MJ','règles':'Règles'};
 el('campaign').textContent=query.get('campaign')||'';
+const exportQuery=new URLSearchParams(query);
+exportQuery.delete('index');
+exportQuery.set('mode','corrected');
+el('openCorrectedTranscript').href='/transcript-view?'+exportQuery;
 function timestamp(ms){
   const total=Math.floor(ms/1000);
   return [Math.floor(total/3600),Math.floor(total/60)%60,total%60].map(n=>String(n).padStart(2,'0')).join(':');

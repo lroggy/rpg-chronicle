@@ -103,6 +103,7 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <div id="transcriptActions" class="report-actions" hidden>
 <a id="reviewTranscript" class="button-link report-link primary" target="_blank" rel="noopener">Relire et corriger<small>Écouter les extraits</small></a>
 <a id="openTranscript" class="button-link report-link" target="_blank" rel="noopener">Texte brut<small>Dialogue horodaté</small></a>
+<a id="openCorrectedTranscript" class="button-link report-link" target="_blank" rel="noopener">Texte corrigé<small>Dialogue prêt à exporter</small></a>
 <a id="sessionReports" class="button-link report-link" target="_blank" rel="noopener">Comptes-rendus<small>Brouillons et validation</small></a>
 </div>
 <button id="reportRetry" hidden>Relancer la transcription</button>
@@ -276,6 +277,7 @@ function drawReport(){
    const params=new URLSearchParams({campaign:state.campaign,id:d.id});
    el('reviewTranscript').href='/review?'+params;
    el('openTranscript').href='/transcript-view?'+params;
+   el('openCorrectedTranscript').href='/transcript-view?'+new URLSearchParams({campaign:state.campaign,id:d.id,mode:'corrected'});
    el('sessionReports').href='/reports?'+params;
  }
  el('reportRetry').hidden=!!state.session||!!state.job||!d?.hasAudio||d.hasTranscript;

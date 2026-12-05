@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } fro
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { transcriptRevision, type Segment } from './review.js';
+import { generationSource, includedInGeneration, transcriptRevision, type Segment } from './review.js';
 import { genericProfilePath } from './config.js';
 import { clearCheckpoint, loadCheckpoint, saveCheckpoint, type Evidence, type GenerationCheckpoint } from './chronicle-progress.js';
 class IncompleteReply extends Error {}
@@ -54,13 +54,10 @@ export async function chronicle(configPath: string, session: string, progress?: 
   const voice = localFile(profileDir, options.voiceFile);
   const input = JSON.parse(localFile(dir, 'transcript.json'));
   if (input.campaign !== campaign || input.sessionId !== session) throw new Error('Origine du transcript incohérente');
-  const filter = existsSync(join(dir, 'chronicle-input.json')) ? JSON.parse(localFile(dir, 'chronicle-input.json')) : {};
-  const rehearsal = filter.sessionType === 'technical-test';
-  const omit: string[] = filter.excludeSpeakers ?? [];
-  if (!Array.isArray(omit) || !omit.every(id => input.speakers.includes(id))) throw new Error('Locuteur exclu inconnu');
+  const { omit, rehearsal } = generationSource(dir, input.speakers);
   const source = transcriptRevision(campaign, dir, input.segments as Segment[]);
   const segments = source.segments.map((s, i) => ({ id: i + 1, ...s, ...source.marks[i], ...source.roles[i] }))
-    .filter(s => s.disposition === 'included' && !omit.includes(s.speakerId));
+    .filter(s => includedInGeneration(s, omit));
   if (!segments.length) throw new Error('Aucune réplique à analyser');
   const batches: (typeof segments)[] = [];
   let chunk: typeof segments = [];

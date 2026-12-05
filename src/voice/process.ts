@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { captureState, readJournal } from './journal.js';
-import { writeDialogue } from './dialogue.js';
+import { writeCorrectedTranscript, writeDialogue } from './dialogue.js';
 import { exportSession } from './export.js';
 
 function run(program: string, args: string[], progress?: (stage: string) => void) {
@@ -41,5 +41,6 @@ export async function processSession(config: string, id: string, recover = false
   await run(python, ['transcription/transcribe.py', config, id]);
   process.send?.('Écriture du dialogue');
   writeDialogue(dir);
+  writeCorrectedTranscript(campaign, id);
   return true;
 }

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { review, reviewMarks, segmentAttributions, type Segment } from './review.js';
+import {
+  applyCorrections, generationSource, includedInGeneration, review, reviewMarks, segmentAttributions, transcriptSource, type Segment,
+} from './review.js';
 
 function timestamp(ms: number) {
   const hours = Math.floor(ms / 3600000);
@@ -77,4 +79,36 @@ export function writeDialogue(directory: string) {
   writeFileSync(temp, text);
   renameSync(temp, join(dir, 'transcript.txt'));
   return count;
+}
+
+export const correctedTranscriptFile = 'transcript-corrige.txt';
+
+export function writeCorrectedTranscript(campaign: string, id: string) {
+  const { directory, segments, speakers } = transcriptSource(campaign, id);
+  const edited = applyCorrections(directory, segments);
+  const marks = reviewMarks(directory, segments, edited);
+  const names = segmentAttributions(campaign, directory, segments);
+  const { omit } = generationSource(directory, speakers);
+  const voiceLabels = new Map<string, string>();
+  const parts = edited.map((segment, i) => {
+    const hidden = !includedInGeneration({ ...segment, disposition: marks[i].disposition }, omit);
+    const alias = voiceLabels.get(segment.speakerId) ?? 'Voix ' + (voiceLabels.size + 1);
+    voiceLabels.set(segment.speakerId, alias);
+    const speaker = names[i].characterLabel.replace(/\s+/gu, ' ').trim() || alias;
+    return { ...segment, text: segment.text.replace(/\s+/gu, ' ').trim(), speaker, hidden };
+  });
+  const included = parts.filter(part => !part.hidden && part.text).length;
+  const blocks = dialogueBlocks(parts.map(part => ({ ...part, hidden: part.hidden || !part.text })));
+  const text = blocks.length ? blocks.map(block => `${block.speaker} : ${block.text}`).join('\n\n') + '\n' : '';
+  const target = join(directory, correctedTranscriptFile);
+  const current = lstatSync(target, { throwIfNoEntry: false });
+  if (current && !current.isFile()) throw new Error('Export corrigé indirect ou inaccessible.');
+  if (!current || readFileSync(target, 'utf8') !== text) {
+    const temporary = join(directory, randomUUID() + '.tmp');
+    try {
+      writeFileSync(temporary, text, { flag: 'wx' });
+      renameSync(temporary, target);
+    } finally { rmSync(temporary, { force: true }); }
+  }
+  return { text, included, excluded: parts.length - included };
 }

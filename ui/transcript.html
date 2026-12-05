@@ -8,26 +8,54 @@
 <style>pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-variant-numeric:tabular-nums}</style>
 </head>
 <body><main>
-<header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1>Dialogue horodaté</h1></div>
+<header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1 id="title">Dialogue horodaté</h1></div>
 <div class="bar"><a class="button-link" href="/">Régie vocale</a><a class="button-link" id="review">Relire et corriger</a>
-<a class="button-link primary" id="download" download="transcript.txt">Télécharger le texte</a></div></header>
+<button id="copy" type="button" hidden>Copier le texte</button>
+<a class="button-link primary" id="download" download="transcript.txt" hidden>Télécharger le texte</a></div></header>
+<p id="counts" hidden></p>
 <p id="status" role="status">Chargement du dialogue…</p>
 <p id="error" role="alert"></p>
 <pre id="dialogue" class="panel" hidden></pre>
 </main><script>
 const el=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
+const corrected=query.get('mode')==='corrected';
+query.delete('mode');
 el('campaign').textContent=query.get('campaign')||'';
 el('review').href='/review?'+query;
-el('download').href='/transcript?'+query;
+if(corrected){
+  document.title='Texte corrigé · RPG Chronicle';
+  el('title').textContent='Texte corrigé';
+  el('download').download='transcript-corrige.txt';
+}
+el('copy').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(el('dialogue').textContent);
+    el('status').textContent='Texte copié.';
+  }catch{el('status').textContent='Copie indisponible. Tu peux télécharger le texte.'}
+};
 async function load(){
   try{
-    const response=await fetch(el('download').href);
+    const route=corrected?'/transcript-corrige':'/transcript';
+    const response=await fetch(route+'?'+query);
     if(!response.ok)throw Error((await response.json()).error||'Dialogue indisponible.');
-    el('dialogue').textContent=await response.text();
+    const text=await response.text();
+    el('status').textContent='';
+    if(corrected){
+      el('counts').textContent=response.headers.get('X-Transcript-Included')+' incluses · '+
+        response.headers.get('X-Transcript-Excluded')+' écartées';
+      el('counts').hidden=false;
+    }
+    if(!text.trim()){
+      el('status').textContent='Aucune réplique à exporter.';
+      return;
+    }
+    el('dialogue').textContent=text;
     el('dialogue').hidden=false;
+    el('download').href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+    el('download').hidden=false;
+    el('copy').hidden=!corrected;
   }catch(error){el('error').textContent=error.message}
-  finally{el('status').textContent=''}
 }
 void load();
 </script></body></html>

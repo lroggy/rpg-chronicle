@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Export corrigé sans horodatages, mis à jour dans le dossier de la séance à chaque correction enregistrée.
+
 - Recherche locale dans les comptes-rendus factuels validés, avec lien vers leur séance source.
 
 - Pagination synchronisée en haut et en bas de la page de relecture.

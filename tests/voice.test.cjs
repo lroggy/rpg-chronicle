@@ -736,6 +736,63 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
   `,directory()]);
 });
 
+test('la régie actualise le fichier de dialogue corrigé après édition, attribution et exclusions', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+    import {dashboard} from './dist/voice/dashboard.js';
+    process.chdir(process.argv[1]);
+    const campaign='generique', id='00000000-0000-4000-8000-000000000022';
+    const dir='data/'+campaign+'/'+id, a='10000000000000001', b='10000000000000002', c='10000000000000003';
+    mkdirSync(dir,{recursive:true});
+    mkdirSync('local/campaigns/generique',{recursive:true});
+    writeFileSync('local/campaigns/generique/participants.json',JSON.stringify({[a]:{role:'joueur',characters:['Ronce']}}));
+    const part=(speakerId,startMs,endMs,text)=>({speakerId,startMs,endMs,text});
+    const transcript={campaign,sessionId:id,speakers:[a,b,c],segments:[
+      part(a,0,500,'On ouvre'),part(a,700,1100,'la porte.'),
+      part(b,1200,1600,'Un commentaire.'),part(b,1900,2300,'Un autre commentaire.'),
+      part(c,2400,2800,'Lecture externe.'),part(a,3000,3500,'Nous rentrons.'),
+    ]};
+    writeFileSync(dir+'/transcript.json',JSON.stringify(transcript));
+    writeFileSync(dir+'/transcript.txt','Version brute gardée');
+    writeFileSync(dir+'/events.jsonl',JSON.stringify({type:'locuteur',id:b,nom:'AliasDiscord'}));
+    writeFileSync(dir+'/chronicle-input.json',JSON.stringify({excludeSpeakers:[c]}));
+    const filename=dir+'/transcript-corrige.txt';
+    const {origin,server}=await dashboard(false);
+    const query='?'+new URLSearchParams({campaign,id});
+    const get=route=>fetch(origin+route+query);
+    const post=(route,body)=>fetch(origin+route+query,{method:'POST',headers:{origin},body:JSON.stringify(body)});
+    try {
+      const {segments}=transcript;
+      const items=await(await get('/review-data')).json();
+      const edit=await post('/review-save',{index:0,key:items[0].key,previous:segments[0].text,text:'Nous ouvrons'});
+      assert.equal(edit.status,200);
+      let text=readFileSync(filename,'utf8');
+      assert.ok(text.includes('Ronce : Nous ouvrons la porte.'));
+      assert.ok(text.includes('Voix 2 : Un commentaire.'));
+      assert.ok(!text.includes('AliasDiscord')&&!text.includes(b)&&!text.includes('Lecture externe.')&&!text.includes('00:00'));
+      const character=await post('/review-character',{index:2,key:items[2].key,previous:'',character:'Gardienne'});
+      assert.equal(character.status,200);
+      assert.match(readFileSync(filename,'utf8'),/Gardienne : Un commentaire/);
+      for (const [index,disposition] of [[2,'excluded'],[3,'deleted']]) {
+        const marked=await post('/review-annotations',{items:[{index,key:items[index].key}],disposition});
+        assert.equal(marked.status,200);
+        assert.ok(!readFileSync(filename,'utf8').includes(segments[index].text));
+      }
+      const exported=await get('/transcript-corrige');
+      assert.equal(exported.status,200);
+      assert.equal(exported.headers.get('x-transcript-included'),'3');
+      assert.equal(exported.headers.get('x-transcript-excluded'),'3');
+      assert.equal(await exported.text(),readFileSync(filename,'utf8'));
+      assert.equal(readFileSync(dir+'/transcript.txt','utf8'),'Version brute gardée');
+      assert.deepEqual(JSON.parse(readFileSync(dir+'/transcript.json','utf8')),transcript);
+      const restored=await post('/review-annotations',{items:[{index:3,key:items[3].key}],disposition:'included'});
+      assert.equal(restored.status,200);
+      assert.match(readFileSync(filename,'utf8'),/Voix 2 : Un autre commentaire/);
+    } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
+});
+
 test('dialogue lisible : regroupe les fragments contigus et conserve les changements de voix', () => {
   run(['--input-type=module','-e', `
     import assert from 'node:assert/strict';

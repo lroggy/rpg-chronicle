@@ -28,7 +28,24 @@ export function transcriptSource(campaign: string, id: string) {
   const directory = resolve('data', campaign, id);
   const input = JSON.parse(readFileSync(file(directory, 'transcript.json'), 'utf8'));
   if (input.campaign !== campaign || input.sessionId !== id) throw new Error('Origine du transcript incohérente');
-  return { directory, segments: input.segments as Segment[] };
+  const segments = input.segments as Segment[];
+  return { directory, segments, speakers: (input.speakers ?? segments.map(s => s.speakerId)) as string[] };
+}
+
+export function generationSource(directory: string, speakers: string[]) {
+  let settings;
+  try { settings = JSON.parse(readFileSync(file(directory, 'chronicle-input.json'), 'utf8')); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    settings = {};
+  }
+  const omit: string[] = settings.excludeSpeakers ?? [];
+  if (!Array.isArray(omit) || !omit.every(id => speakers.includes(id))) throw new Error('Locuteur exclu inconnu');
+  return { omit, rehearsal: settings.sessionType === 'technical-test' };
+}
+
+export function includedInGeneration(segment: { speakerId: string; disposition: Disposition }, omit: string[]) {
+  return segment.disposition === 'included' && !omit.includes(segment.speakerId);
 }
 
 function key(segment: Segment, index: number) {
@@ -110,7 +127,9 @@ export function segmentAttributions(campaign: string, directory: string, segment
     const speaker = character || defaultSpeaker;
     const exportSpeaker = participant || character || fallback === segment.speakerId
       ? speaker : `${fallback} (${segment.speakerId})`;
-    return { character, defaultSpeaker, speaker, exportSpeaker, charactersForPlayer };
+    const characterLabel = character || (participant?.role === 'mj' ? 'MJ' :
+      participant?.defaultCharacter ?? (charactersForPlayer.length === 1 ? charactersForPlayer[0] : ''));
+    return { character, defaultSpeaker, speaker, exportSpeaker, characterLabel, charactersForPlayer };
   });
 }
 

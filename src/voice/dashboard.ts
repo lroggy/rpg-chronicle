@@ -6,7 +6,7 @@ import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { deleteSession, sessionList, sessionSummary, transcript } from './summary.js';
 import { processInBackground } from './process.js';
 import { audioExcerpt, saveAnnotations, saveCharacter, saveCorrection } from './review.js';
-import { reviewDialogue } from './dialogue.js';
+import { correctedTranscriptFile, reviewDialogue, writeCorrectedTranscript } from './dialogue.js';
 import { addCampaignTerm } from './lexicon.js';
 import { discordToken, genericProfilePath, readVoiceConfig } from './config.js';
 import { saveCampaignSetup } from './setup.js';
@@ -186,10 +186,24 @@ export async function dashboard(open = true) {
           }
           const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           if (url.pathname === '/review-lexicon') json(addCampaignTerm(reviewProfile.path, campaign, input));
-          else if (url.pathname === '/review-character') json(saveCharacter(campaign, id, input));
-          else if (url.pathname === '/review-annotations') json(saveAnnotations(campaign, id, input));
-          else json(saveCorrection(campaign, id, input));
+          else {
+            const result = url.pathname === '/review-character' ? saveCharacter(campaign, id, input)
+              : url.pathname === '/review-annotations' ? saveAnnotations(campaign, id, input) : saveCorrection(campaign, id, input);
+            try { writeCorrectedTranscript(campaign, id); }
+            catch { throw new Error('Modification enregistrée. Ouvre Texte corrigé pour réessayer la mise à jour de l’export.'); }
+            json(result);
+          }
         } else res.writeHead(404).end();
+      } else if (req.method === 'GET' && url.pathname === '/transcript-corrige') {
+        const campaign = url.searchParams.get('campaign') ?? '';
+        if (!profiles.has(campaign)) throw new Error('Campagne indisponible');
+        const { text, included, excluded } = writeCorrectedTranscript(campaign, url.searchParams.get('id') ?? '');
+        res.writeHead(200, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="' + correctedTranscriptFile + '"',
+          'X-Transcript-Included': included,
+          'X-Transcript-Excluded': excluded,
+        }).end(text);
       } else if (req.method === 'GET' && url.pathname === '/transcript') {
         const campaign = url.searchParams.get('campaign') ?? '';
         if (!profiles.has(campaign)) throw new Error('Campagne indisponible');
