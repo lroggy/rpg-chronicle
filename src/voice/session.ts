@@ -113,6 +113,12 @@ export class Session {
     this.recording = true;
   }
 
+  activeRecently(id: string) {
+    const last = this.received.get(id)?.last;
+    return this.recording && !this.excluded.has(id) && last !== undefined &&
+      last >= this.started && performance.now() - last < 1000;
+  }
+
   packet(id: string, opus: Buffer) {
     if (!this.recording || this.excluded.has(id) || !this.consents.has(id) || !this.members.has(id)) return;
     if (!/^\d{17,20}$/.test(id) || !opus.length || opus.length > 65535) throw new Error('Paquet invalide');
@@ -128,6 +134,8 @@ export class Session {
     let offset = 0;
     while (offset < record.length) offset += writeSync(fd, record, offset, record.length - offset);
     const previous = this.received.get(id);
-    this.received.set(id, { bytes: (previous?.bytes ?? 0) + opus.length, last: performance.now() });
+    const at = performance.now();
+    this.received.set(id, { bytes: (previous?.bytes ?? 0) + opus.length, last: at });
+    return at;
   }
 }

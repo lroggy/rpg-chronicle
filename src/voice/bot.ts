@@ -7,6 +7,8 @@ import type { VoiceControls } from './controls.js';
 import { readVoiceConfig } from './config.js';
 import { Session } from './session.js';
 import { processInBackground } from './process.js';
+import { campaignParticipants } from './participants.js';
+import { startLevelMeter } from './levels.js';
 
 interface Config {
   campaign: string;
@@ -19,6 +21,7 @@ interface Config {
   playbackTest?: boolean;
   excludedParticipantIds?: string[];
   consentMode?: 'discord' | 'oral';
+  voiceActivityThresholdDb?: number;
 }
 
 export async function record(path: string, selected?: string, onClose?: (message: string) => void): Promise<VoiceControls> {
@@ -38,6 +41,12 @@ export async function record(path: string, selected?: string, onClose?: (message
   }
   const token = process.env[c.tokenEnv];
   if (!token) throw new Error('Renseigner la variable locale ' + c.tokenEnv);
+  const gameMasters = new Set<string>();
+  try {
+    for (const [id, participant] of campaignParticipants(c.campaign)) {
+      if (participant.role === 'mj') gameMasters.add(id);
+    }
+  } catch { console.warn('Rôles de campagne indisponibles pour le graphique de participation.'); }
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
   let abortSetup: (() => void) | undefined;
   try {
@@ -59,6 +68,10 @@ export async function record(path: string, selected?: string, onClose?: (message
     const session = new Session(join('data', c.campaign, sessionId), () => {
       for (const stream of connection.receiver.subscriptions.values()) stream.destroy();
     });
+    const configuredLevel = c.voiceActivityThresholdDb;
+    const levelThresholdDb = typeof configuredLevel === 'number' && configuredLevel >= -90 && configuredLevel <= 0
+      ? configuredLevel : -45;
+    let levelMeter: ReturnType<typeof startLevelMeter> | undefined;
     for (const id of c.excludedParticipantIds ?? []) {
       session.excluded.add(id);
       session.event('sélection-piste', { id, incluse: false });
@@ -73,6 +86,7 @@ export async function record(path: string, selected?: string, onClose?: (message
       stopped = true;
       try { session.pause('arrêt'); }
       finally {
+        void levelMeter?.close().catch(() => undefined);
         if (connection.state.status !== Status.Destroyed) connection.destroy();
         process.off('SIGINT', shutdown);
         process.off('SIGTERM', shutdown);
@@ -87,7 +101,16 @@ export async function record(path: string, selected?: string, onClose?: (message
       stop();
     }
     const announce = (message: string) => channel.send(message).catch(failure);
-    const roster = () => session.roster(guild.voiceStates.cache.filter(s => s.channelId === c.channelId && s.id !== c.applicationId).keys());
+    const playerNames = new Map<string, string>();
+    const roster = () => {
+      const states = [...guild.voiceStates.cache.values()].filter(s => s.channelId === c.channelId && s.id !== c.applicationId);
+      for (const state of states) {
+        const member = state.member;
+        if (member?.user.bot) playerNames.delete(state.id);
+        else playerNames.set(state.id, member?.displayName ?? playerNames.get(state.id) ?? 'Participant');
+      }
+      session.roster(states.map(s => s.id));
+    };
     const available = () => !stopped && client.isReady() && guild.available && guild.members.me?.voice.channelId === c.channelId &&
       connection.state.status === Status.Ready && Boolean(connection.voicePrivacyCode);
     function interrupt(reason: string) {
@@ -144,7 +167,8 @@ export async function record(path: string, selected?: string, onClose?: (message
         if (!session.recording || stream.destroyed) return;
         try {
           if (!available()) { interrupt('État vocal ou DAVE indisponible'); return; }
-          session.packet(id, packet);
+          const at = session.packet(id, packet);
+          if (at !== undefined) levelMeter?.observe(id, packet, at, session.revision);
         } catch { failure(); }
       });
     }
@@ -226,10 +250,19 @@ export async function record(path: string, selected?: string, onClose?: (message
         phase: stopPending ? (retryAvailable ? 'Échec du traitement' : 'Traitement local') :
           session.recording ? 'Enregistrement' : available() ? 'En pause' : 'Connexion vocale',
         canStart: !starting && canStart(), seconds: session.seconds,
+        levelThresholdDb, levelUnavailable: session.recording && !levelMeter?.available,
+        participation: [...playerNames].flatMap(([id, name]) => {
+          const activityMs = levelMeter?.get(id)?.activityMs ?? 0;
+          const included = session.members.has(id) && !session.excluded.has(id);
+          return included || activityMs > 0 ? [{ id, name, activityMs, gameMaster: gameMasters.has(id) }] : [];
+        }),
         participants: [...session.members].map(id => {
           const track = session.received.get(id);
+          const level = levelMeter?.get(id);
+          const active = session.activeRecently(id);
           return { id, included: !session.excluded.has(id), name: guild.voiceStates.cache.get(id)?.member?.displayName ?? 'Participant',
-            bytes: track?.bytes ?? 0, active: !session.excluded.has(id) && session.recording && !!track && performance.now() - track.last < 1500 };
+            bytes: track?.bytes ?? 0, activityMs: level?.activityMs ?? 0, active,
+            aboveThreshold: active && level?.revision === session.revision && performance.now() - level.at < 1000 };
         }),
       }),
       async action(command, participant) {
@@ -259,6 +292,10 @@ export async function record(path: string, selected?: string, onClose?: (message
           } finally { starting = false; }
           for (const member of session.members) follow(member);
           session.start(oral ? c.operatorId : undefined);
+          if (!levelMeter) {
+            try { levelMeter = startLevelMeter(levelThresholdDb); }
+            catch { console.warn('Mesure du niveau audio indisponible.'); }
+          }
           session.event('dave', { privacyCodePresent: true });
           refresh();
           await announce('🔴 Enregistrement des voix démarré.');

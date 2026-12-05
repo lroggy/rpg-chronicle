@@ -1,7 +1,8 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { captureState, isClosure, readJournal } from './journal.js';
+import { dialogueText } from './dialogue.js';
 
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/;
 const speaker = /^\d{17,20}$/;
@@ -17,10 +18,18 @@ export async function sessionList(campaign: string) {
     throw error;
   });
   const result = await Promise.all(items.filter(e => e.isDirectory() && uuid.test(e.name)).map(async e => {
-    const info = await stat(join(dir, e.name, 'events.jsonl')).catch(() => undefined);
-    return { id: e.name, date: info?.birthtime.toISOString() ?? '' };
+    const journal = await safeFile(campaign, e.name, 'events.jsonl').catch(() => undefined);
+    if (!journal) return undefined;
+    const info = await stat(journal).catch(() => undefined);
+    if (!info) return undefined;
+    const events = await readFile(journal, 'utf8').then(readJournal).catch(() => []);
+    const end = events.find(isClosure)?.ms;
+    const last = end ?? events.at(-1)?.ms;
+    const durationMs = typeof last === 'number' && Number.isFinite(last) && last >= 0 ? last : null;
+    return { id: e.name, date: info.birthtime.toISOString(),
+      durationMs, durationEstimated: end === undefined && durationMs !== null };
   }));
-  return result.filter(e => e.date).sort((a,b) => b.date.localeCompare(a.date));
+  return result.filter(e => e !== undefined).sort((a,b) => b.date.localeCompare(a.date));
 }
 
 async function safeFile(campaign: string, id: string, name: string) {
@@ -30,8 +39,27 @@ async function safeFile(campaign: string, id: string, name: string) {
   return file;
 }
 
+export function deleteSession(campaign: string, id: string) {
+  if (!uuid.test(id)) throw new Error('Session invalide');
+  const directory = join(root(campaign), id);
+  const journal = join(directory, 'events.jsonl');
+  if (realpathSync(directory) !== directory || !lstatSync(directory).isDirectory() ||
+      realpathSync(journal) !== journal || !lstatSync(journal).isFile()) {
+    throw new Error('Dossier de session indirect');
+  }
+  if (captureState(readJournal(readFileSync(journal, 'utf8'))) === 'open') {
+    throw new Error('Termine la capture avant de supprimer la session.');
+  }
+  rmSync(directory, { recursive: true, maxRetries: 1 });
+}
+
 export async function transcript(campaign: string, id: string) {
-  return readFile(await safeFile(campaign, id, 'transcript.txt'), 'utf8');
+  const current = await safeFile(campaign, id, 'transcript.txt');
+  try { return dialogueText(dirname(current)).text; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return readFile(current, 'utf8');
+  }
 }
 
 async function packetTimes(file: string) {

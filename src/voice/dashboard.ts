@@ -3,9 +3,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
-import { sessionList, sessionSummary, transcript } from './summary.js';
+import { deleteSession, sessionList, sessionSummary, transcript } from './summary.js';
 import { processInBackground } from './process.js';
-import { audioExcerpt, review, saveCorrection } from './review.js';
+import { audioExcerpt, review, saveCharacter, saveCorrection } from './review.js';
 import { addCampaignTerm } from './lexicon.js';
 import { genericProfilePath, readVoiceConfig } from './config.js';
 import { chronicle } from './chronicle.js';
@@ -120,7 +120,7 @@ export async function dashboard(open = true) {
             finally { publishing.delete(publicationKey); }
           }
         } else res.writeHead(404).end();
-      } else if (['/review-data', '/review-audio', '/review-save', '/review-lexicon'].includes(url.pathname)) {
+      } else if (['/review-data', '/review-audio', '/review-save', '/review-lexicon', '/review-character'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';
         const id = url.searchParams.get('id') ?? '';
         const reviewProfile = profiles.get(campaign);
@@ -129,7 +129,7 @@ export async function dashboard(open = true) {
         else if (req.method === 'GET' && url.pathname === '/review-audio') {
           const clip = await audioExcerpt(campaign, id, Number(url.searchParams.get('index') ?? NaN));
           res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': clip.length }).end(clip);
-        } else if (req.method === 'POST' && ['/review-save', '/review-lexicon'].includes(url.pathname) && req.headers.origin === origin) {
+        } else if (req.method === 'POST' && ['/review-save', '/review-lexicon', '/review-character'].includes(url.pathname) && req.headers.origin === origin) {
           const chunks: Buffer[] = [];
           let size = 0;
           for await (const chunk of req) {
@@ -138,8 +138,9 @@ export async function dashboard(open = true) {
             chunks.push(chunk);
           }
           const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          json(url.pathname === '/review-lexicon' ? addCampaignTerm(reviewProfile.path, campaign, input) :
-            saveCorrection(campaign, id, input));
+          if (url.pathname === '/review-lexicon') json(addCampaignTerm(reviewProfile.path, campaign, input));
+          else if (url.pathname === '/review-character') json(saveCharacter(campaign, id, input));
+          else json(saveCorrection(campaign, id, input));
         } else res.writeHead(404).end();
       } else if (req.method === 'GET' && ['/sessions','/summary','/transcript'].includes(url.pathname)) {
         if (!profile || url.searchParams.get('campaign') !== selected) throw new Error('Choisis la campagne');
@@ -174,6 +175,12 @@ export async function dashboard(open = true) {
             message = 'Hors du vocal';
           } else if (!profile || campaign !== selected) {
             throw new Error('Vérifie la campagne sélectionnée');
+          } else if (command === 'delete-session') {
+            const id = url.searchParams.get('id') ?? '';
+            if (session) throw new Error('Quitte le salon avant de supprimer une session.');
+            if (!id || url.searchParams.get('confirm') !== id) throw new Error('Confirme la suppression de cette session.');
+            if (publishing.has(campaign + ':' + id)) throw new Error('Une publication est en cours.');
+            deleteSession(selected, id);
           } else if (command === 'retry-session') {
             if (session) throw new Error('Une session est en cours');
             const id = url.searchParams.get('id') ?? '';

@@ -2,6 +2,10 @@
 
 Dans le chat du salon vocal, le responsable clique sur **Terminer**. Le bot ferme les pistes, quitte le vocal et lance sur le PC l’export puis la transcription. Le chat annonce la disponibilité du dialogue. Ouvrir le fichier local `data/<campagne>/<session>/transcript.txt` pour lire les répliques horodatées. Pour les nouvelles prises, le bot ajoute aux identifiants les noms visibles pendant la capture lorsqu’ils sont disponibles. Le contenu du dialogue reste sur le PC.
 
+Pendant la prise, **Pistes à enregistrer** affiche le poids des données et le temps cumulé au-dessus d’un seuil sonore. **Audio reçu** signale des paquets récents. **Son détecté** indique que le niveau reçu a franchi le seuil. La mesure utilise le niveau RMS de l’audio décodé dans un worker séparé. Le seuil par défaut est de −45 dBFS. Pour le changer, renseigne `voiceActivityThresholdDb` dans le profil `voice.json` de la campagne, puis rouvre la prise. Un bruit assez fort contribue au compteur.
+
+Le camembert répartit le total de ces durées entre les joueurs, avec la durée et le pourcentage de chacun. Deux pistes simultanément au-dessus du seuil accumulent chacune du temps. Le cumul d’un joueur reste visible après son départ. Les bots sont exclus du graphique. L’option **Inclure le MJ** ajoute les comptes configurés avec le rôle `mj`. Le disque reste gris tant que les pistes affichées n’ont aucun son au-dessus du seuil.
+
 Si le traitement échoue, les pistes restent disponibles. Consulter le diagnostic dans le terminal, corriger la cause et cliquer sur **Relancer le traitement** dans le même chat. Le responsable peut le faire après avoir quitté le vocal. Si le bot a été arrêté depuis l’échec, relancer toute la chaîne depuis la racine du dépôt avec l’identifiant du dossier de session.
 
 ```text
@@ -66,11 +70,21 @@ Pour une répétition technique identifiée par le MJ, ajouter le champ sessionT
 
 ## Relire et corriger une réplique
 
+La liste **Session à consulter** affiche la date, l’heure et la durée totale de chaque session, pauses comprises. Le signe « ≥ » indique que la durée correspond au dernier repère du journal d’une session sans clôture.
+
+Dans le **Bilan de session**, sélectionne une séance puis clique sur **Supprimer la session** pour effacer définitivement son dossier local après confirmation. Les pistes audio, transcriptions, corrections, comptes-rendus et sauvegardes rangés dans ce dossier sont supprimés ensemble.
+
 Dans la régie, choisir une séance transcrite et cliquer sur **Relire et corriger**. Sélectionner une réplique pour écouter le passage sur la piste du locuteur. Modifier le texte et enregistrer la correction. Le texte d’origine peut être consulté et rétabli. Les corrections restent propres à la séance dans `transcript-corrections.json`. La prochaine génération de chronique les applique directement, y compris lors d’une simple relance de la commande `voice chronicle`. L’export initial du transcript reste disponible depuis le bilan.
 
 Si une nouvelle transcription change le texte, la position ou les horodatages d’une réplique, la correction précédente ne lui est pas réattribuée automatiquement.
 
 Dans le dialogue lisible, les fragments rapprochés d’un même locuteur sont regroupés quand la ponctuation indique que sa phrase continue. Un changement de voix, une pause marquée ou une ponctuation de fin délimite un nouveau bloc. Le JSON et l’écran de relecture conservent les segments du modèle pour retrouver les extraits précis. Sur les pistes longues, le traitement utilise aussi des fenêtres d’environ cinq minutes. Il cherche un silence près de la limite et peut couper dans la parole si aucun silence n’est trouvé.
+
+### Afficher les personnages et les PNJ
+
+Crée `local/campaigns/<campagne>/participants.json` à partir de [l’exemple](../profiles/generique/participants.example.json), y compris pour le profil `generique` si nécessaire. Chaque clé est l’identifiant Discord du compte, entre guillemets. Pour le rôle `joueur`, indique les noms dans `characters`. La régie les propose à la relecture. Si `defaultCharacter` désigne un nom de la liste, la régie l’affiche par défaut. Sans ce réglage, elle affiche la liste des noms. Le rôle `mj` affiche « MJ » tant que le personnage de la réplique reste à préciser. Les comptes absents du fichier gardent le libellé de leur piste.
+
+Dans **Relire et corriger**, sélectionne une réplique puis utilise **Personnage ou PNJ de cette réplique**. Efface le champ et enregistre pour rétablir le nom par défaut. L’attribution est propre à la réplique. Le dialogue texte téléchargé depuis la régie reprend le nom choisi et sépare deux personnages qui partagent le même micro. Le fichier source conserve les identifiants pour retrouver l’audio. Une relance qui modifie les segments peut nécessiter de refaire leurs attributions.
 
 ### Réutiliser une graphie pour les séances suivantes
 

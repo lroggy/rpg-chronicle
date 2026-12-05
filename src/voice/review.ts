@@ -3,9 +3,11 @@ import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'n
 import { open } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { readJournal } from './journal.js';
+import { campaignParticipants, characterName } from './participants.js';
 
 export type Segment = { speakerId: string; startMs: number; endMs: number; text: string };
 const correctionsFile = 'transcript-corrections.json';
+const charactersFile = 'transcript-characters.json';
 
 function file(directory: string, name: string) {
   const path = join(directory, name);
@@ -28,16 +30,24 @@ function key(segment: Segment, index: number) {
   return createHash('sha256').update(JSON.stringify([index, speakerId, startMs, endMs, text])).digest('hex');
 }
 
-function readCorrections(directory: string): Record<string, string> {
-  try { return JSON.parse(readFileSync(file(directory, correctionsFile), 'utf8')); }
+function readEdits(directory: string, name: string): Record<string, string> {
+  try { return JSON.parse(readFileSync(file(directory, name), 'utf8')); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw error;
   }
 }
 
+function writeEdits(directory: string, name: string, edits: Record<string, string>) {
+  const temporary = join(directory, randomUUID() + '.tmp');
+  try {
+    writeFileSync(temporary, JSON.stringify(edits, null, 2) + '\n', { flag: 'wx' });
+    renameSync(temporary, join(directory, name));
+  } finally { rmSync(temporary, { force: true }); }
+}
+
 export function applyCorrections(directory: string, segments: Segment[]) {
-  const corrections = readCorrections(directory);
+  const corrections = readEdits(directory, correctionsFile);
   return segments.map((segment, index) => ({ ...segment, text: corrections[key(segment, index)] ?? segment.text }));
 }
 
@@ -50,14 +60,46 @@ export function transcriptRevision(directory: string, original: Segment[]) {
   };
 }
 
-export function review(campaign: string, id: string) {
-  const { directory, segments } = transcriptSource(campaign, id);
+export function segmentAttributions(campaign: string, directory: string, segments: Segment[]) {
   const names = new Map(readJournal(readFileSync(file(directory, 'events.jsonl'), 'utf8'))
     .filter(e => e.type === 'locuteur').map(e => [e.id, e.nom]));
-  return applyCorrections(directory, segments).map((segment, index) => ({
-    ...segment, index, key: key(segments[index], index), original: segments[index].text,
-    speaker: names.get(segment.speakerId) ?? segment.speakerId,
-  }));
+  const participants = campaignParticipants(campaign);
+  const characters = readEdits(directory, charactersFile);
+  return segments.map((segment, index) => {
+    const participant = participants.get(segment.speakerId);
+    const charactersForPlayer = participant?.role === 'joueur' ? participant.characters : [];
+    const character = characters[key(segment, index)] ?? '';
+    const fallback = names.get(segment.speakerId) ?? segment.speakerId;
+    const defaultSpeaker = participant?.role === 'mj' ? 'MJ' :
+      participant?.defaultCharacter ?? (charactersForPlayer.join(' / ') || fallback);
+    const speaker = character || defaultSpeaker;
+    const exportSpeaker = participant || character || fallback === segment.speakerId
+      ? speaker : `${fallback} (${segment.speakerId})`;
+    return { character, defaultSpeaker, speaker, exportSpeaker, charactersForPlayer };
+  });
+}
+
+export function review(campaign: string, id: string) {
+  const { directory, segments } = transcriptSource(campaign, id);
+  const attributions = segmentAttributions(campaign, directory, segments);
+  return applyCorrections(directory, segments).map((segment, index) => {
+    const { character, defaultSpeaker, speaker, charactersForPlayer } = attributions[index];
+    return { ...segment, index, key: key(segments[index], index), original: segments[index].text,
+      character, defaultSpeaker, speaker, charactersForPlayer };
+  });
+}
+
+export function saveCharacter(campaign: string, id: string, change: { index: number; key: string; previous: string; character: unknown }) {
+  const { directory, segments } = transcriptSource(campaign, id);
+  const segment = Number.isInteger(change.index) ? segments[change.index] : undefined;
+  if (!segment || key(segment, change.index) !== change.key) throw new Error('La transcription a changé. Recharge la page.');
+  const edits = readEdits(directory, charactersFile);
+  if ((edits[change.key] ?? '') !== change.previous) throw new Error('L’attribution a déjà été modifiée. Recharge la page.');
+  const character = characterName(change.character);
+  if (character) edits[change.key] = character;
+  else delete edits[change.key];
+  writeEdits(directory, charactersFile, edits);
+  return { character };
 }
 
 export function saveCorrection(campaign: string, id: string, change: { index: number; key: string; previous: string; text: string }) {
@@ -65,19 +107,12 @@ export function saveCorrection(campaign: string, id: string, change: { index: nu
   const segment = Number.isInteger(change.index) ? segments[change.index] : undefined;
   if (!segment || key(segment, change.index) !== change.key) throw new Error('La transcription a changé. Recharge la page.');
   if (typeof change.text !== 'string' || !change.text.trim() || change.text.length > 4000) throw new Error('Réplique invalide');
-  const corrections = readCorrections(directory);
+  const corrections = readEdits(directory, correctionsFile);
   if ((corrections[change.key] ?? segment.text) !== change.previous) throw new Error('La réplique a déjà été modifiée. Recharge la page.');
   const text = change.text.trim();
   if (text === segment.text) delete corrections[change.key];
   else corrections[change.key] = text;
-  const temporary = join(directory, randomUUID() + '.tmp');
-  try {
-    writeFileSync(temporary, JSON.stringify(corrections, null, 2) + '\n', { flag: 'wx' });
-    renameSync(temporary, join(directory, correctionsFile));
-  } catch (error) {
-    rmSync(temporary, { force: true });
-    throw error;
-  }
+  writeEdits(directory, correctionsFile, corrections);
   return { text };
 }
 

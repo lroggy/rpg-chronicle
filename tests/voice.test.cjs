@@ -22,9 +22,9 @@ const setup = `
   const session = new Session(process.argv[1]);
   const a = '10000000000000001', b = '10000000000000002';
   const encoder = new Opus(48000, 1, Opus.Application.VOIP);
-  const tone = frequency => {
+  const tone = (frequency, amplitude=10000) => {
     const pcm = Buffer.alloc(1920);
-    for (let i = 0; i < 960; i++) pcm.writeInt16LE(Math.round(10000 * Math.sin(i * 2 * Math.PI * frequency / 48000)), i * 2);
+    for (let i = 0; i < 960; i++) pcm.writeInt16LE(Math.round(amplitude * Math.sin(i * 2 * Math.PI * frequency / 48000)), i * 2);
     return encoder.encode(pcm, 960);
   };
 `;
@@ -35,6 +35,98 @@ function run(args) {
 function capture(dir, code) {
   run(['--input-type=module', '-e', setup + code, dir]);
 }
+
+test('le temps au-dessus du seuil ignore les paquets silencieux et les sons faibles', () => {
+  capture(directory(), `
+    import { startLevelMeter } from './dist/voice/levels.js';
+    import { setTimeout as delay } from 'node:timers/promises';
+    const meter=startLevelMeter(-45);
+    const record=(id,packet)=>{
+      const at=session.packet(id,packet);
+      if(at!==undefined)meter.observe(id,packet,at,session.revision);
+      return at;
+    };
+    const silence=Buffer.from([0xf8,0xff,0xfe]);
+    session.roster([a,b]);
+    session.start(a);
+    try {
+      for(let i=0;i<8;i++)record(b,tone(330,40));
+      record(b,silence);
+      assert.equal(session.activeRecently(b),true);
+      const weakTrack=session.received.get(b).bytes;
+      assert.ok(weakTrack>silence.length);
+      for(let i=0;i<8;i++)record(a,tone(440));
+      record(a,silence);
+      const last=record(a,tone(440));
+      const deadline=performance.now()+4000;
+      while(meter.get(a)?.at!==last&&meter.available&&performance.now()<deadline)await delay(15);
+      assert.equal(meter.get(a)?.at,last);
+      assert.ok(meter.get(a).activityMs>=160 && meter.get(a).activityMs<=180);
+      assert.equal(meter.get(b),undefined);
+      session.selectTrack(b,false);
+      assert.equal(record(b,tone(440)),undefined);
+      assert.equal(session.received.get(b).bytes,weakTrack);
+      session.pause('arrêt');
+      assert.equal(record(a,tone(440)),undefined);
+      assert.equal(session.activeRecently(a),false);
+    } finally {session.pause('arrêt');encoder.delete();await meter.close()}
+  `);
+});
+
+test('le camembert de la régie affiche les parts cumulées et se réinitialise entre les sessions', () => {
+  const { runInNewContext } = require('node:vm');
+  const fragment = readFileSync(join(__dirname, '../ui/voice.html'), 'utf8')
+    .split('<script>')[1].split("el('history').onchange=loadReport;")[0];
+  const elements = new Map();
+  const element = () => ({
+    style: {}, children: [], setAttribute() {},
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+  });
+  const document = {
+    createElement: element,
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, element());
+      return elements.get(id);
+    },
+  };
+  const draw = runInNewContext(fragment + '\nrenderParticipation', { document });
+  const players = [
+    { id: 'a', name: 'Aurore', activityMs: 0 },
+    { id: 'b', name: 'Basile', activityMs: 0 },
+  ];
+  const session = { id: 'first', participation: players, levelThresholdDb: -45 };
+  draw(session, true);
+  expect(elements.get('participationEmpty').hidden).toBe(false);
+  expect(elements.get('participation').hidden).toBe(false);
+  expect(elements.get('participationPie').style.background).toBe('');
+  expect(elements.get('participationThreshold').textContent).toContain('-45 dBFS');
+  players[0].activityMs = 9000;
+  players[1].activityMs = 3000;
+  draw(session, true);
+  expect(elements.get('participationPie').style.background).toMatch(/0% 75%.*75% 100%/);
+  const legend = () => elements.get('participationLegend').children;
+  expect(legend()[0].children[1].textContent).toMatch(/^00:00:09 · 75/);
+  expect(legend()[1].children[1].textContent).toMatch(/^00:00:03 · 25/);
+  players[1].activityMs = 9000;
+  draw(session, false);
+  expect(legend()[1].children[1].textContent).toMatch(/^00:00:09 · 50/);
+  const solo = { id: 'second', levelThresholdDb: -45,
+    participation: [{ id: 'mj', name: 'MJ', activityMs: 2000, gameMaster: true }] };
+  draw(solo, true);
+  expect(elements.get('participation').hidden).toBe(false);
+  expect(elements.get('participationOptions').hidden).toBe(false);
+  expect(elements.get('participationEmpty').textContent).toContain('Aucun joueur');
+  expect(elements.get('participationPie').style.background).toBe('');
+  elements.get('includeGameMaster').checked = true;
+  draw(solo, true);
+  expect(legend()[0].children[1].textContent).toMatch(/^00:00:02 · 100/);
+  draw({ id: 'third', participation: [] }, true);
+  expect(elements.get('participation').hidden).toBe(false);
+  expect(elements.get('participationEmpty').textContent).toMatch(/Relance la régie après la prise/);
+  draw(undefined, false);
+  expect(elements.get('participation').hidden).toBe(true);
+});
 
 test('traitement hors Discord : capture ouverte, session vide et ancienne session arrêtée', () => {
   const dir = directory();
@@ -363,6 +455,60 @@ test('la régie commune sélectionne la campagne et refuse une commande issue d�
   `,directory()]);
 });
 
+test('la régie supprime uniquement une session locale confirmée et inactive', () => {
+  run(['--input-type=module','-e', `
+    import { dashboard } from './dist/voice/dashboard.js';
+    import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+    import { resolve } from 'node:path';
+    import assert from 'node:assert/strict';
+    process.chdir(process.argv[1]);
+    const closed='00000000-0000-4000-8000-000000000001';
+    const active='00000000-0000-4000-8000-000000000002';
+    const linked='00000000-0000-4000-8000-000000000003';
+    const inactiveEvent={type:'pause',reason:'fin demandée',ms:1000};
+    for (const campaign of ['aurore','nuit']) {
+      const profile='local/campaigns/'+campaign;
+      mkdirSync(profile,{recursive:true});
+      writeFileSync(profile+'/voice.json',JSON.stringify({campaign,applicationId:'123',tokenEnv:'TEST'}));
+      const dir='data/'+campaign+'/'+closed;
+      mkdirSync(dir+'/versions-transcription/precedente',{recursive:true});
+      writeFileSync(dir+'/events.jsonl',JSON.stringify(inactiveEvent));
+      for (const name of ['piste.wav','transcript.json','transcript-corrections.json','chronicle.md','versions-transcription/precedente/transcript.txt']) {
+        writeFileSync(dir+'/'+name,'Essai');
+      }
+    }
+    mkdirSync('data/nuit/'+active);
+    writeFileSync('data/nuit/'+active+'/events.jsonl',JSON.stringify({type:'session',pid:process.pid,ms:0}));
+    symlinkSync(resolve('data/aurore',closed),resolve('data/nuit',linked),process.platform==='win32'?'junction':'dir');
+    const target='data/nuit/'+closed;
+    const {origin,server}=await dashboard(false);
+    const post=(params,source=origin)=>fetch(origin+'/action?'+new URLSearchParams(params),{
+      method:'POST',headers:{origin:source}
+    });
+    const remove=(params={},source)=>post({command:'delete-session',campaign:'nuit',id:closed,confirm:closed,...params},source);
+    try {
+      assert.equal((await post({command:'select',campaign:'nuit'})).status,200);
+      const html=await (await fetch(origin)).text();
+      assert.match(html,/id="reviewTranscript" class="report-link primary"/);
+      assert.match(html,/>Texte brut<small>Dialogue horodaté/);
+      assert.match(html,/id="reportFooter"[^>]*><button[^>]*>Supprimer la session/);
+      assert.equal((await remove({},'http://example.test')).status,404);
+      assert.equal((await remove({confirm:''})).status,409);
+      assert.equal((await remove({campaign:'aurore'})).status,409);
+      assert.equal((await remove({id:'../aurore',confirm:'../aurore'})).status,409);
+      assert.equal((await remove({id:active,confirm:active})).status,409);
+      assert.equal((await remove({id:linked,confirm:linked})).status,409);
+      assert.equal(existsSync(target+'/versions-transcription/precedente/transcript.txt'),true);
+      assert.equal((await remove()).status,200);
+      assert.equal(existsSync(target),false);
+      assert.equal(existsSync('data/aurore/'+closed+'/chronicle.md'),true);
+      assert.equal(existsSync('data/nuit/'+active+'/events.jsonl'),true);
+      const sessions=await (await fetch(origin+'/sessions?campaign=nuit')).json();
+      assert.deepEqual(sessions.map(s=>s.id),[active]);
+    } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
+});
+
 test('une piste exclue avant la prise reste absente du disque après un retour et une reprise', () => {
   capture(directory(), `
     import { existsSync, statSync } from 'node:fs';
@@ -407,7 +553,10 @@ test('bilan local : pauses, temps des paquets, piste exclue, transcript et clois
     const packet=ms=>{const out=Buffer.alloc(7);out.writeUInt32LE(ms);out.writeUInt16LE(1,4);return out};
     writeFileSync(dir+'/'+a+'.packets',Buffer.concat([packet(150),packet(950),Buffer.alloc(2)]));
     writeFileSync(dir+'/transcript.txt','Bonjour');
-    assert.equal((await sessionList('essai'))[0].id,id);
+    const [listed]=await sessionList('essai');
+    assert.equal(listed.id,id);
+    assert.equal(listed.durationMs,1200);
+    assert.equal(listed.durationEstimated,false);
     const s=await sessionSummary('essai',id);
     assert.equal(s.recorded,700);assert.equal(s.end,1200);assert.equal(s.pauses.length,1);
     assert.deepEqual(s.tracks[0],{name:'Aurore',excluded:false,first:150,last:950,truncated:true});
@@ -421,7 +570,7 @@ test('récupération après disparition du processus de capture avec deux pistes
   run(['--input-type=module','-e', `
     import {spawnSync} from 'node:child_process';
     import {appendFileSync,readFileSync} from 'node:fs';
-    import {sessionSummary} from './dist/voice/summary.js';
+    import {sessionList,sessionSummary} from './dist/voice/summary.js';
     import {exportSession} from './dist/voice/export.js';
     import assert from 'node:assert/strict';
     const temp=process.argv[1], id='00000000-0000-4000-8000-000000000002';
@@ -443,6 +592,9 @@ test('récupération après disparition du processus de capture avec deux pistes
     appendFileSync(dir+'/10000000000000002.packets',Buffer.from([1,2,3]));
     const report=await sessionSummary('essai',id);
     assert.equal(report.status,'interrupted');
+    const [listed]=await sessionList('essai');
+    assert.equal(listed.durationEstimated,true);
+    assert.ok(listed.durationMs>=0 && listed.durationMs<=report.end);
     assert.equal(report.tracks.length,2);
     assert.equal(report.tracks[1].truncated,true);
     assert.ok(report.tracks.every(t=>t.first!==null));
@@ -552,6 +704,70 @@ test('dialogue lisible : regroupe les fragments contigus et conserve les changem
     assert.deepEqual(dialogueBlocks(input),[part('a',0,1500,'Au bord du lac.'),...input.slice(2)]);
     assert.equal(input[0].text,'Au bord');
   `]);
+});
+
+test('les attributions de personnages restent propres à la campagne et à la réplique', () => {
+  run(['--input-type=module','-e', `
+    import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+    import assert from 'node:assert/strict';
+    import {review,saveCharacter} from './dist/voice/review.js';
+    import {writeDialogue} from './dist/voice/dialogue.js';
+    import {transcript} from './dist/voice/summary.js';
+    import {dashboard} from './dist/voice/dashboard.js';
+    process.chdir(process.argv[1]);
+    const id='00000000-0000-4000-8000-000000000003';
+    const player='10000000000000001', mj='10000000000000002', multi='10000000000000003';
+    const profile='local/campaigns/essai';
+    const segments=[
+      {speakerId:player,startMs:500,endMs:600,text:'Bonjour.'},
+      {speakerId:mj,startMs:800,endMs:1000,text:'Je vous attends'},
+      {speakerId:mj,startMs:1100,endMs:1200,text:'Bienvenue.'},
+      {speakerId:multi,startMs:1300,endMs:1400,text:'Nous venons de loin.'}
+    ];
+    for (const campaign of ['essai','autre']) {
+      const dir='data/'+campaign+'/'+id;
+      mkdirSync(dir,{recursive:true});
+      writeFileSync(dir+'/transcript.json',JSON.stringify({campaign,sessionId:id,segments}));
+      writeFileSync(dir+'/events.jsonl',JSON.stringify({type:'locuteur',id:player,nom:'Joueur A'}));
+    }
+    mkdirSync(profile,{recursive:true});
+    writeFileSync(profile+'/voice.json',JSON.stringify({campaign:'essai',applicationId:'fictif',tokenEnv:'TEST'}));
+    writeFileSync(profile+'/participants.json',JSON.stringify({
+      [player]:{role:'joueur',characters:['Aurore']},[mj]:{role:'mj'},
+      [multi]:{role:'joueur',characters:['Alve','Céleste'],defaultCharacter:'Alve'}
+    }));
+    const dir='data/essai/'+id;
+    writeDialogue(dir);
+    assert.match(readFileSync(dir+'/transcript.txt','utf8'),/Aurore : Bonjour/);
+    assert.equal(review('autre',id)[0].speaker,'Joueur A');
+    const {origin,server}=await dashboard(false);
+    const query='?campaign=essai&id='+id;
+    try {
+      const items=await (await fetch(origin+'/review-data'+query)).json();
+      assert.deepEqual(items.map(item=>item.speaker),['Aurore','MJ','MJ','Alve']);
+      assert.deepEqual(items[3].charactersForPlayer,['Alve','Céleste']);
+      const {index,key,character:previous}=items[1];
+      const change={index,key,previous,character:'Gardienne'};
+      const save=(body,source=origin)=>fetch(origin+'/review-character'+query,{
+        method:'POST',headers:{origin:source,'Content-Type':'application/json'},body:JSON.stringify(body)
+      });
+      assert.equal((await save(change,'http://example.test')).status,404);
+      assert.deepEqual(await (await save(change)).json(),{character:'Gardienne'});
+      assert.equal((await save({index:3,key:items[3].key,previous:'',character:'Céleste'})).status,200);
+      assert.equal(review('essai',id)[1].speaker,'Gardienne');
+      assert.equal(review('essai',id)[1].speakerId,mj);
+      const dialogue=await transcript('essai',id);
+      assert.match(dialogue,/Gardienne : Je vous attends/);
+      assert.match(dialogue,/MJ : Bienvenue/);
+      assert.match(dialogue,/Céleste : Nous venons de loin/);
+      assert.equal(dialogue.trim().split(String.fromCharCode(10)).length,4);
+      assert.equal((await save({index:3,key:items[3].key,previous:'Céleste',character:''})).status,200);
+      assert.equal(review('essai',id)[3].speaker,'Alve');
+      assert.throws(()=>saveCharacter('essai',id,change),/déjà été modifiée/);
+      assert.equal((await save({...change,previous:'Gardienne',character:''})).status,200);
+      assert.equal(review('essai',id)[1].speaker,'MJ');
+    } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
 });
 
 test('une installation neuve ouvre la régie avec Nilo sans identifiants Discord', () => {

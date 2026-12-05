@@ -5,7 +5,11 @@ export interface VoiceControls {
     phase: string;
     canStart: boolean;
     seconds: number;
-    participants: { id: string; included: boolean; name: string; bytes: number; active: boolean }[];
+    levelThresholdDb: number;
+    levelUnavailable: boolean;
+    participation: { id: string; name: string; activityMs: number; gameMaster: boolean }[];
+    participants: { id: string; included: boolean; name: string; bytes: number; activityMs: number;
+      active: boolean; aboveThreshold: boolean }[];
   };
   action(command: string, participant?: string): Promise<void>;
 }

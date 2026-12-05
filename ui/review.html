@@ -25,6 +25,13 @@ li button[aria-current=true]{border:2px solid #264b3e;background:#e4ece4}small{c
 <h2 id="selection"></h2>
 <audio id="audio" controls preload="none"></audio>
 <small id="audioError" role="status"></small>
+<form id="attribution">
+<label for="character">Personnage ou PNJ de cette réplique</label>
+<div class="bar"><input id="character" maxlength="100" list="knownCharacters" aria-describedby="characterHint"><button id="saveCharacter">Enregistrer le personnage</button></div>
+<datalist id="knownCharacters"></datalist>
+<small id="characterHint">Laisse le champ vide pour revenir au locuteur par défaut.</small>
+<span id="characterStatus" role="status"></span>
+</form>
 <label for="correction">Texte de la réplique</label>
 <textarea id="correction" maxlength="4000"></textarea>
 <div class="bar"><button id="save" class="primary">Enregistrer la correction</button><button id="reset">Rétablir le texte d’origine</button><span id="saved" role="status"></span></div>
@@ -80,12 +87,24 @@ function select(item){
     el('error').textContent='Enregistre ta correction ou rétablis le texte avant de changer de réplique.';
     return;
   }
+  if(selected&&el('character').value!==selected.character){
+    el('error').textContent='Enregistre le personnage ou rétablis la valeur du champ avant de changer de réplique.';
+    return;
+  }
   selected=item;
   el('error').textContent='';
   el('saved').textContent='';
   el('audioError').textContent='';
+  el('characterStatus').textContent='';
   el('editor').hidden=false;
   el('selection').textContent=timestamp(item.startMs)+' · '+item.speaker;
+  el('character').value=item.character;
+  el('character').placeholder=item.defaultSpeaker;
+  el('knownCharacters').replaceChildren(...item.charactersForPlayer.map(name=>{
+    const choice=document.createElement('option');
+    choice.value=name;
+    return choice;
+  }));
   el('correction').value=item.text;
   el('original').textContent=item.original;
   const params=new URLSearchParams(query);
@@ -94,6 +113,30 @@ function select(item){
   list();
 }
 el('audio').onerror=()=>{el('audioError').textContent='Extrait audio indisponible pour cette réplique.'};
+el('attribution').onsubmit=async event=>{
+  event.preventDefault();
+  if(saving||!selected)return;
+  const field=el('character'), button=el('saveCharacter'), status=el('characterStatus');
+  saving=true;
+  field.disabled=button.disabled=true;
+  el('error').textContent=status.textContent='';
+  list();
+  try{
+    const {index,key,character:previous}=selected;
+    const result=await request('/review-character',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({index,key,previous,character:field.value})});
+    selected.character=result.character;
+    selected.speaker=result.character||selected.defaultSpeaker;
+    field.value=result.character;
+    el('selection').textContent=timestamp(selected.startMs)+' · '+selected.speaker;
+    status.textContent=result.character?'Personnage enregistré.':'Locuteur par défaut rétabli.';
+  }catch(error){el('error').textContent=error.message}
+  finally{
+    saving=false;
+    field.disabled=button.disabled=false;
+    list();
+  }
+};
 el('reset').onclick=()=>{
   el('correction').value=selected.original;
   el('saved').textContent='Enregistre pour confirmer.';
