@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Onglet Ambiance pour lire des vidéos YouTube sur le PC depuis la régie, avec autorisation Google facultative.
+
 - Bloc IA locale et GPU dans la régie, avec modèles Ollama chargés, avancement de Whisper et mesures NVIDIA.
 
 - Export corrigé sans horodatages, mis à jour dans le dossier de la séance à chaque correction enregistrée.

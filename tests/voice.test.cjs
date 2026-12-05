@@ -431,6 +431,90 @@ test('régie locale : accueil hors vocal, origine des commandes et périmètre d
   `,directory()]);
 });
 
+test('Ambiance ouvre et ferme uniquement le lecteur officiel pour les URL vidéo YouTube', () => {
+  const { runInNewContext } = require('node:vm');
+  const { URL } = require('node:url');
+  const html = readFileSync(join(__dirname, '../ui/ambiance.html'), 'utf8');
+  const script = html.split('<script>')[1].split('async function api')[0];
+  const elements = new Map();
+  const el = (id) => {
+    if (!elements.has(id)) elements.set(id, { hidden: true, removeAttribute(key) { delete this[key]; } });
+    return elements.get(id);
+  };
+  runInNewContext(script, { URL, document: { getElementById: el } });
+  const submit = (value) => {
+    el('videoUrl').value = value;
+    el('videoForm').onsubmit({ preventDefault() {} });
+  };
+  const id = 'M7lc1UVf-VE';
+  for (const url of [
+    'https://www.youtube.com/watch?v=' + id,
+    'https://youtu.be/' + id,
+    'https://www.youtube.com/shorts/' + id,
+  ]) {
+    submit(url);
+    expect(el('player').src).toBe('https://www.youtube.com/embed/' + id + '?autoplay=1');
+    expect(el('player').hidden).toBe(false);
+    expect(el('stop').hidden).toBe(false);
+    el('stop').onclick();
+    expect(el('player').src).toBeUndefined();
+    expect(el('player').hidden).toBe(true);
+  }
+  for (const url of ['http://youtu.be/' + id, 'https://youtu.be.example.test/' + id, 'https://www.youtube.com/playlist?list=' + id]) {
+    submit(url);
+    expect(el('player').src).toBeUndefined();
+    expect(el('videoError').textContent).toMatch(/YouTube/);
+  }
+});
+
+test('Ambiance autorise une chaîne Google en lecture seule et refuse de rejouer le callback', () => {
+  run(['--input-type=module', '-e', `
+    import { dashboard } from './dist/voice/dashboard.js';
+    import assert from 'node:assert/strict';
+    process.chdir(process.argv[1]);
+    process.env.RPG_YOUTUBE_CLIENT_ID = 'fake-client';
+    process.env.RPG_YOUTUBE_CLIENT_SECRET = 'fake-secret';
+    const fetchLocal = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+      if (url === 'https://oauth2.googleapis.com/token') {
+        assert.equal(options.body.get('code'), 'one-time-code');
+        assert.equal(options.body.get('client_secret'), 'fake-secret');
+        return Response.json({ access_token: 'fake-token', expires_in: 3600 });
+      }
+      if (url === 'https://youtube.googleapis.com/youtube/v3/channels?part=snippet&mine=true') {
+        assert.equal(options.headers.Authorization, 'Bearer fake-token');
+        return Response.json({ items: [{ snippet: { title: 'Chaîne fictive' } }] });
+      }
+      return fetchLocal(url, options);
+    };
+    const { origin, server } = await dashboard(false);
+    try {
+      const get = path => fetch(origin + path);
+      const post = (path, requestOrigin = origin) => fetch(origin + path, { method: 'POST', headers: { origin: requestOrigin } });
+      const callback = state => fetch(origin + '/youtube/oauth/callback?' +
+        new URLSearchParams({ state, code: 'one-time-code' }), { redirect: 'manual' });
+      const status = async () => (await get('/youtube/account')).json();
+      assert.match(await (await get('/ambiance')).text(), /Lire sur ce PC/);
+      assert.equal((await post('/youtube/authorize', 'http://example.test')).status, 404);
+      assert.deepEqual(await status(), { configured: true, account: null });
+      const auth = new URL((await (await post('/youtube/authorize')).json()).url);
+      assert.equal(auth.origin, 'https://accounts.google.com');
+      assert.equal(auth.searchParams.get('redirect_uri'), origin + '/youtube/oauth/callback');
+      assert.equal(auth.searchParams.get('scope'), 'https://www.googleapis.com/auth/youtube.readonly');
+      assert.equal(auth.searchParams.has('client_secret'), false);
+      assert.equal((await callback('other-state')).headers.get('location'), '/ambiance?youtube=expired');
+      const result = await callback(auth.searchParams.get('state'));
+      assert.equal(result.status, 303);
+      assert.equal(result.headers.get('location'), '/ambiance?youtube=connected');
+      assert.equal(result.headers.get('referrer-policy'), 'no-referrer');
+      assert.deepEqual(await status(), { configured: true, account: { channel: 'Chaîne fictive' } });
+      assert.equal((await callback(auth.searchParams.get('state'))).headers.get('location'), '/ambiance?youtube=expired');
+      await post('/youtube/disconnect');
+      assert.deepEqual(await status(), { configured: true, account: null });
+    } finally { server.close(); server.closeAllConnections(); }
+  `, directory()]);
+});
+
 test('la télémétrie compte uniquement les octets audio effectivement écrits', () => {
   capture(directory(), `
     session.roster([a]); session.consent(a,true); session.start();

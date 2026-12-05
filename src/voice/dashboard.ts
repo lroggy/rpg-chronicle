@@ -17,6 +17,7 @@ import { readReports, saveReport } from './reports.js';
 import { searchCampaignMemory } from './memory.js';
 import { record } from './bot.js';
 import { machineStatus } from './runtime-status.js';
+import { youtubeAccount } from './youtube.js';
 import type { VoiceControls } from './controls.js';
 
 function campaignProfile(path: string) {
@@ -58,9 +59,10 @@ export async function dashboard(open = true) {
   let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
   const pages = new Map([
     ['/', 'voice.html'], ['/review', 'review.html'], ['/reports', 'reports.html'], ['/transcript-view', 'transcript.html'],
-    ['/memory', 'memory.html'],
+    ['/memory', 'memory.html'], ['/ambiance', 'ambiance.html'],
   ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
+  const youtube = youtubeAccount();
   const publishing = new Set<string>();
   let reportJob: { campaign: string; id: string; progress: string; running: boolean } | undefined;
   let session: VoiceControls | undefined;
@@ -75,6 +77,11 @@ export async function dashboard(open = true) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if ('http://' + req.headers.host !== origin) { res.writeHead(403).end(); return; }
     const url = new URL(req.url ?? '/', origin);
+    if (req.method === 'GET' && url.pathname === '/youtube/oauth/callback') {
+      const result = await youtube.complete(url.searchParams, origin + '/youtube/oauth/callback');
+      res.writeHead(303, { Location: '/ambiance?youtube=' + result, 'Referrer-Policy': 'no-referrer' }).end();
+      return;
+    }
     const page = pages.get(url.pathname);
     if (req.method === 'GET' && page) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page);
@@ -97,6 +104,13 @@ export async function dashboard(open = true) {
             whisper: { model: profile.config.transcription?.model ?? 'faster-whisper-small', device: profile.config.transcription?.device ?? 'cuda' },
           } : undefined,
         });
+      } else if (req.method === 'GET' && url.pathname === '/youtube/account') {
+        json(youtube.status());
+      } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/youtube/authorize') {
+        json({ url: youtube.authorize(origin + '/youtube/oauth/callback') });
+      } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/youtube/disconnect') {
+        youtube.disconnect();
+        json(youtube.status());
       } else if (req.method === 'GET' && url.pathname === '/runtime-status') {
         const ports = [...profiles.values()].map(({ config }) => chronicleOptions(config.chronicle).port);
         json(await machineStatus(ports));

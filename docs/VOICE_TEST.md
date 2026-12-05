@@ -14,6 +14,14 @@ corepack yarn voice panel
 
 Dans la régie, sélectionner la campagne et le salon, puis cliquer sur **Rejoindre**. Le bot arrive en pause et publie ses boutons. Chaque personne clique sur **Je consens**. Le responsable clique sur **Démarrer / reprendre**. Le bot vérifie la présence d'un code DAVE actif avant le démarrage et pendant la capture. Tout participant peut refuser et suspendre ainsi la prise. Une arrivée ou un départ ordinaire laisse les autres pistes en cours. En mode Discord la nouvelle voix devient enregistrable après son accord. Une reconnexion vocale demande de nouveaux accords. Le bouton **Terminer** clôt la session. En cas d'arrêt du processus, relancer le bot crée une nouvelle session.
 
+## Lecteur YouTube dans Ambiance
+
+Depuis la régie, ouvre **Ambiance**, colle l’URL d’une vidéo et clique sur **Lire sur ce PC**. Le lecteur officiel utilise la session YouTube de ton navigateur et la sortie audio habituelle du PC. Certaines vidéos interdisent la lecture intégrée. Le lien sous le lecteur permet de les ouvrir sur YouTube.
+
+Pour autoriser un compte Google dans la régie et y afficher le nom de sa chaîne, active **YouTube Data API v3** dans Google Cloud et crée un client OAuth de type **Application Web**. Ajoute l’URI de redirection exacte `http://127.0.0.1:47831/youtube/oauth/callback` en utilisant le port de la régie si tu l’as modifié. Si l’application OAuth est en mode test, ajoute ton compte à la liste des utilisateurs de test.
+
+Renseigne `RPG_YOUTUBE_CLIENT_ID` et `RPG_YOUTUBE_CLIENT_SECRET` dans le fichier privé `.env`, relance la régie puis clique sur **Autoriser avec Google**. L’autorisation en lecture seule sert uniquement à identifier la chaîne. Pour te connecter au lecteur lui-même, utilise **Ouvrir mon compte sur YouTube** dans le même navigateur. Le son reste sur le PC. [Règles de l’API YouTube](https://developers.google.com/youtube/terms/developer-policies)
+
 ## Écouter et valider
 
 Le terminal affiche le dossier de session. Après la prise, exporter en remplaçant le chemin ci-dessous par celui affiché.
