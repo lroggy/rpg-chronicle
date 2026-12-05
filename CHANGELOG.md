@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Bibliothèque musicale par campagne dans Ambiance, avec dossiers repliables et ouverture des liens YouTube dans le lecteur intégré.
+
 - Relecture, textes brut et corrigé, comptes-rendus et mémoire de campagne ouverts dans des fenêtres Electron.
 
 - Message d’attente dans Ambiance quand le bot est seul ou que Discord prépare la connexion chiffrée.

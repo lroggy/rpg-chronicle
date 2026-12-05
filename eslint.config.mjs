@@ -9,7 +9,8 @@ export default defineConfig([
     files: ['ui/ambiance-broadcast.js', 'ui/ambiance-desktop.js'],
     languageOptions: { globals: {
       AbortController: 'readonly', AbortSignal: 'readonly', AudioContext: 'readonly', AudioWorkletNode: 'readonly',
-      document: 'readonly', fetch: 'readonly', MediaStream: 'readonly', ResizeObserver: 'readonly',
+      document: 'readonly', encodeURIComponent: 'readonly', fetch: 'readonly', MediaStream: 'readonly',
+      MutationObserver: 'readonly', ResizeObserver: 'readonly',
       navigator: 'readonly', setInterval: 'readonly', window: 'readonly',
     } },
   },

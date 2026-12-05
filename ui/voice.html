@@ -11,7 +11,21 @@
 #ambiance form{margin:0;padding:0;border:0}
 #ambianceControls{padding-top:10px}
 #desktopAddress{flex:1 1 18rem;min-width:0}
-#ambianceViewport{height:clamp(440px,65vh,680px);margin-top:10px;background:var(--line)}
+.ambiance-layout{--browser-height:clamp(440px,65vh,680px);display:grid;grid-template-columns:clamp(210px,26%,290px) minmax(0,1fr);gap:10px;margin-top:10px}
+#ambianceViewport{min-width:0;height:var(--browser-height);background:var(--line)}
+.music-library{height:var(--browser-height);min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:10px}
+.music-library header{align-items:center;margin-bottom:8px;gap:4px}
+.music-library h3{margin:0;font-size:1rem}
+#musicReload{padding:4px 8px;font-size:.8rem}
+#musicStatus{margin:0 0 6px;font-size:.86rem;color:var(--muted)}
+#musicTree{overflow:auto;min-height:0}
+#musicTree ul{list-style:none;padding-inline-start:10px;margin:2px 0}
+#musicTree>ul{padding:0}
+#musicTree li{display:block;border:0;padding:1px 0;overflow-wrap:anywhere}
+#musicTree summary,#musicTree button{padding:5px 6px;font-size:.88rem}
+#musicTree button{display:block;width:100%;border:0;background:transparent;text-align:start;white-space:normal}
+#musicTree summary:hover,#musicTree button:hover{background:var(--field)}
+@media(max-width:720px){.ambiance-layout{grid-template-columns:minmax(0,1fr)}.music-library{height:auto;max-height:300px}}
 #ambiance p:empty{display:none}
 .runtime-summary{display:inline-flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
 .runtime-summary span{font-size:.875rem;color:var(--muted)}
@@ -130,7 +144,14 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 </div>
 <p id="broadcastError" role="alert"></p>
 <p id="desktopError" role="alert"></p>
+<div class="ambiance-layout">
+<aside class="music-library" aria-labelledby="musicTitle">
+<header><h3 id="musicTitle">Musiques de campagne</h3><button id="musicReload" type="button" disabled>Actualiser</button></header>
+<p id="musicStatus" role="status"></p>
+<div id="musicTree"></div>
+</aside>
 <div id="ambianceViewport"></div>
+</div>
 </div>
 <div id="ambianceBrowserFallback" hidden>
 <p>Le navigateur d’ambiance est disponible dans la régie de bureau.</p>
@@ -174,6 +195,8 @@ function render(){
  const s=state.session,live=s?.phase==='Enregistrement',closed=!s||['Traitement local','Échec du traitement'].includes(s.phase),locked=pending||state.busy;
  const list=state.campaigns||[];
  const picker=el('campaign');
+ const ambiance=el('ambiance'), campaign=state.campaign||'';
+ if(ambiance.dataset.campaign!==campaign)ambiance.dataset.campaign=campaign;
  const signature=JSON.stringify(list);
  if(picker.dataset.options!==signature){
    picker.dataset.options=signature;

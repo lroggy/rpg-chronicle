@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
 import { deleteSession, sessionList, sessionSummary, transcript } from './summary.js';
@@ -18,6 +18,7 @@ import { searchCampaignMemory } from './memory.js';
 import { record } from './bot.js';
 import { machineStatus } from './runtime-status.js';
 import { ambianceChunk } from './ambiance.js';
+import { readMusicLibrary } from './music-library.js';
 import { openDesktopWindow } from './desktop-window.js';
 import type { VoiceControls } from './controls.js';
 
@@ -120,6 +121,12 @@ export async function dashboard(open = true) {
         });
       } else if (req.method === 'GET' && url.pathname === '/ambiance/status') {
         json(session?.ambiance.status() ?? null);
+      } else if (req.method === 'GET' && url.pathname === '/ambiance/library') {
+        if (!profile || url.searchParams.get('campaign') !== selected) throw new Error('La campagne sélectionnée a changé.');
+        const directory = profile.path === genericProfilePath ? join(root, 'generique') : dirname(profile.path);
+        const nodes = await readMusicLibrary(directory);
+        if (url.searchParams.get('campaign') !== selected) throw new Error('La campagne sélectionnée a changé.');
+        json({ nodes });
       } else if (req.method === 'GET' && url.pathname === '/desktop/status') {
         json(desktopService);
       } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/desktop/open') {

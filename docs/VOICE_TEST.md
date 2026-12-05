@@ -22,6 +22,18 @@ Depuis le bilan, utilise **Relire et corriger**, **Texte brut**, **Texte corrig�
 
 Relance **RPG-Chronicle.cmd**, puis déplie le bloc **Ambiance** dans la régie de bureau. Le navigateur à un onglet s’ouvre sur YouTube. Tu peux te connecter directement sur le site. Le profil de navigation persiste dans `local/ambiance-browser`. [Navigateurs compatibles avec la connexion Google](https://support.google.com/accounts/answer/7675428?hl=fr)
 
+Pour ajouter des favoris à une campagne, place `musiques.json` à côté de son `voice.json` dans `local/campaigns`. La régie accepte aussi `musique.json`. Un dossier a un `label` et une liste `children` qui peut contenir des sous-dossiers ou des musiques. Une musique a un `label` et une `url` YouTube en HTTPS. La colonne de gauche s’actualise au changement de campagne. Après avoir édité le fichier, clique sur **Actualiser**. Un clic sur le nom d’une musique ouvre sa page dans le navigateur intégré.
+
+```json
+{
+  "label": "Ambiances",
+  "children": [
+    { "label": "Forêt", "children": [] },
+    { "label": "Exemple", "url": "https://www.youtube.com/watch?v=M7lc1UVf-VE" }
+  ]
+}
+```
+
 Fais rejoindre le salon par le bot et vérifie qu’il détient la permission **Parler**. Lance une ambiance que tu peux diffuser et clique sur **Diffuser cet onglet sur Discord**. L’application sélectionne l’onglet et coupe sa sortie locale. La régie ne transmet aucune image et ne sauvegarde pas le flux partagé.
 
 Replie **Ambiance** ou mets la capture des voix en pause pour vérifier que la diffusion continue. **Arrêter la diffusion** restitue le son au PC. Avec une deuxième personne, confirme l’écoute sur Discord et vérifie qu’aucune piste ne correspond au bot dans l’export.

@@ -81,9 +81,11 @@ else {
     control.setWindowOpenHandler(workspacePages(origin.origin, focusDashboard));
     site.on('will-navigate', event => { if (!youtubeAddress(event.url)) event.preventDefault(); });
     site.on('will-redirect', event => { if (event.isMainFrame && !youtubeAddress(event.url)) event.preventDefault(); });
+    let loaded = false;
     const navigate = async (input) => {
       const url = youtubeAddress(input);
       if (!url) throw new Error('Saisis une URL HTTPS YouTube ou Google Connexion.');
+      loaded = true;
       await site.loadURL(url);
     };
     site.setWindowOpenHandler(({ url }) => {
@@ -103,7 +105,6 @@ else {
       }
       await navigate(url);
     });
-    let loaded = false;
     ipcMain.on('ambiance:position', (event, bounds) => {
       if (event.sender !== control || !isDashboardFrame(event.senderFrame)) return;
       if (!bounds) { frame.setVisible(false); return; }
@@ -116,10 +117,7 @@ else {
       frame.setBounds({ x: left, y: top, width: right - left, height: bottom - top });
       tab.setBounds({ x: x - left, y: y - top, width, height });
       frame.setVisible(true);
-      if (!loaded) {
-        loaded = true;
-        void navigate(homepage).catch(() => {});
-      }
+      if (!loaded) void navigate(homepage).catch(() => {});
     });
     app.on('second-instance', focusDashboard);
     window.on('closed', () => {

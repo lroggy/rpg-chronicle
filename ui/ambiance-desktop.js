@@ -3,11 +3,15 @@ const address = document.getElementById('desktopAddress');
 const error = document.getElementById('desktopError');
 const panel = document.getElementById('ambiance');
 const viewport = document.getElementById('ambianceViewport');
+let navigation = 0;
 
 async function navigate(url) {
+  const request = ++navigation;
   error.textContent = '';
   try { await desktop.navigate(url); }
-  catch { error.textContent = 'Impossible d’ouvrir cette page. Essaie une adresse YouTube en HTTPS.'; }
+  catch {
+    if (request === navigation) error.textContent = 'Impossible d’ouvrir cette page. Essaie une adresse YouTube en HTTPS.';
+  }
 }
 
 document.getElementById('desktopNavigate').onsubmit = (event) => {
@@ -19,8 +23,61 @@ document.getElementById('desktopHome').onclick = () => {
 };
 desktop?.onAddress(url => { address.value = url; });
 
+function musicList(nodes, openRoot = false) {
+  const list = document.createElement('ul');
+  for (const node of nodes) {
+    const item = document.createElement('li');
+    if ('children' in node) {
+      const directory = document.createElement('details');
+      directory.open = openRoot && nodes.length === 1;
+      const label = document.createElement('summary');
+      label.textContent = node.label;
+      directory.append(label, musicList(node.children));
+      item.append(directory);
+    } else {
+      const track = document.createElement('button');
+      track.type = 'button';
+      track.textContent = node.label;
+      track.onclick = () => void navigate(node.url);
+      item.append(track);
+    }
+    list.append(item);
+  }
+  return list;
+}
+
+function installMusicLibrary() {
+  const tree = document.getElementById('musicTree');
+  const message = document.getElementById('musicStatus');
+  const reload = document.getElementById('musicReload');
+  let latest = 0;
+  async function load() {
+    const request = ++latest;
+    const campaign = panel.dataset.campaign;
+    tree.replaceChildren();
+    reload.disabled = !campaign;
+    message.textContent = campaign ? 'Chargement des musiques…' : 'Choisis une campagne pour afficher ses musiques.';
+    if (!campaign) return;
+    try {
+      const response = await fetch('/ambiance/library?campaign=' + encodeURIComponent(campaign), { signal: AbortSignal.timeout(5000) });
+      if (request !== latest) return;
+      const result = await response.json();
+      if (request !== latest) return;
+      if (!response.ok) throw new Error(result.error);
+      message.textContent = result.nodes?.length ? '' : 'Aucune musique configurée pour cette campagne.';
+      if (result.nodes?.length) tree.replaceChildren(musicList(result.nodes, true));
+    } catch (problem) {
+      if (request === latest) message.textContent = problem.message || 'Impossible de charger les musiques.';
+    }
+  }
+  reload.onclick = load;
+  new MutationObserver(load).observe(panel, { attributes: true, attributeFilter: ['data-campaign'] });
+  void load();
+}
+
 if (desktop) {
   document.getElementById('ambianceControls').hidden = false;
+  installMusicLibrary();
   let pending = false;
   function reposition() {
     if (pending) return;

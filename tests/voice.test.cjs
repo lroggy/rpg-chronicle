@@ -512,7 +512,7 @@ test('le navigateur suit les dimensions du bloc Ambiance et se masque au repli',
   const script = readFileSync(join(__dirname, '../ui/ambiance-desktop.js'), 'utf8');
   const elements = new Map(), frames = [], positions = [];
   const el = (id) => {
-    if (!elements.has(id)) elements.set(id, {});
+    if (!elements.has(id)) elements.set(id, { dataset: {}, replaceChildren() {} });
     return elements.get(id);
   };
   const panel = el('ambiance');
@@ -520,6 +520,7 @@ test('le navigateur suit les dimensions du bloc Ambiance et se masque au repli',
   el('ambianceViewport').getBoundingClientRect = () => ({ x: 30, y: -25.2, width: 900, height: 565 });
   runInNewContext(script, {
     document: { getElementById: el, querySelectorAll: () => [] },
+    MutationObserver: class { observe() {} },
     ResizeObserver: class { observe() {} },
     window: {
       ambianceDesktop: { onAddress() {}, position: (bounds) => positions.push(bounds) },
@@ -558,6 +559,43 @@ test('la régie réserve une place pleine largeur au navigateur et protège son 
       assert.equal((await post('/ambiance/start', origin)).status, 409);
     } finally { server.close(); server.closeAllConnections(); }
   `, directory()]);
+});
+
+test('Ambiance lit les musiques de la campagne active et signale les fichiers invalides', () => {
+  run(['--input-type=module', '-e', `
+    import { dashboard } from './dist/voice/dashboard.js';
+    import { mkdirSync, writeFileSync } from 'node:fs';
+    import assert from 'node:assert/strict';
+    process.chdir(process.argv[1]);
+    for (const campaign of ['crepuscule', 'aube']) {
+      mkdirSync('local/campaigns/' + campaign, { recursive: true });
+      writeFileSync('local/campaigns/' + campaign + '/voice.json', JSON.stringify({
+        campaign,applicationId:'00000000000000001',guildId:'00000000000000002',
+        channelId:'00000000000000003',operatorId:'00000000000000004',tokenEnv:'RPG_DISCORD_TOKEN_EXAMPLE'
+      }));
+    }
+    const url = 'https://youtu.be/aaaaaaaaaaa';
+    const root = {label:'Ambiances',children:[{label:'Ville',children:[{label:'Pluie',url}]}]};
+    writeFileSync('local/campaigns/crepuscule/musiques.json', '\uFEFF' + JSON.stringify(root));
+    const {origin, server} = await dashboard(false);
+    try {
+      const read = campaign => fetch(origin + '/ambiance/library?campaign=' + encodeURIComponent(campaign));
+      const select = campaign => fetch(origin + '/action?command=select&campaign=' + campaign,{method:'POST',headers:{origin}});
+      assert.equal((await read('crepuscule')).status,409);
+      assert.equal((await select('crepuscule')).status,200);
+      assert.deepEqual(await (await read('crepuscule')).json(),{nodes:[root]});
+      assert.equal((await read('aube')).status,409);
+      assert.equal((await select('aube')).status,200);
+      assert.deepEqual(await (await read('aube')).json(),{nodes:null});
+      const path = 'local/campaigns/aube/musique.json';
+      writeFileSync(path,JSON.stringify([{label:'Forêt',url}]));
+      assert.deepEqual(await (await read('aube')).json(),{nodes:[{label:'Forêt',url}]});
+      writeFileSync(path,JSON.stringify([{label:'Forêt',url:'https://youtube.com.example.test/'}]));
+      const invalid = await read('aube');
+      assert.equal(invalid.status,409);
+      assert.ok((await invalid.json()).error.includes('musique.json'));
+    } finally {server.close();server.closeAllConnections();}
+  `,directory()]);
 });
 
 test('Ambiance encode le PCM en paquets Opus et isole les anciens partages', () => {
