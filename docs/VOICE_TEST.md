@@ -44,6 +44,8 @@ Le bot encode la musique en Opus stéréo à 48 kHz, avec un débit cible de 128
 
 Le curseur **Volume d’ambiance** s’applique au son de YouTube avant sa diffusion. Il sert aussi bien pendant l’écoute locale que pendant le partage Discord. La régie mémorise le dernier réglage.
 
+Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le morceau actuel baisse sur environ 600 ms. Le nouveau monte jusqu’au volume réglé dès que YouTube commence à le lire.
+
 ## Écouter et valider
 
 Le terminal affiche le dossier de session. Après la prise, exporter en remplaçant le chemin ci-dessous par celui affiché.

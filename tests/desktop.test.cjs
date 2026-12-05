@@ -6,24 +6,33 @@ const { createContext, runInContext, runInNewContext } = require('node:vm');
 const { expect, test } = require('@jest/globals');
 const { applyMediaVolume } = require('../desktop/media-volume.cjs');
 
-test('le volume d’Ambiance s’applique aux médias YouTube actuels et suivants', () => {
-  class HTMLMediaElement { volume = 1; }
+test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau morceau', async () => {
+  class HTMLMediaElement { volume = 1; paused = true; readyState = 4; }
   const first = new HTMLMediaElement();
   const next = new HTMLMediaElement();
   const listeners = new Map();
+  const address = 'https://www.youtube.com/watch?v=fixture';
+  const timers = [];
+  let time = 0;
+  let current = first;
+  const advance = (ms) => {
+    time += ms;
+    for (const tick of timers.splice(0)) tick();
+  };
   const renderer = createContext({
-    HTMLMediaElement, location: { protocol: 'https:', hostname: 'www.youtube.com' },
+    HTMLMediaElement, location: { protocol: 'https:', hostname: 'www.youtube.com', href: address },
+    performance: { now: () => time }, setTimeout: (callback) => timers.push(callback),
     document: {
       addEventListener(event, listener) { listeners.set(event, listener); },
-      querySelectorAll: () => [first],
+      querySelectorAll: () => [current],
     },
   });
   const contents = {
     isDestroyed: () => false,
-    getURL: () => 'https://www.youtube.com/watch?v=fixture',
+    getURL: () => address,
     async executeJavaScriptInIsolatedWorld(world, scripts) {
       expect(world).toBe(1001);
-      runInContext(scripts[0].code, renderer);
+      return runInContext(scripts[0].code, renderer);
     },
   };
   applyMediaVolume(contents, 35);
@@ -34,6 +43,30 @@ test('le volume d’Ambiance s’applique aux médias YouTube actuels et suivant
   expect(next.volume).toBe(0);
   applyMediaVolume({ ...contents, getURL: () => 'https://accounts.google.com/' }, 80);
   expect(first.volume).toBe(0);
+
+  await applyMediaVolume(contents, 80);
+  first.paused = false;
+  const fadeOut = applyMediaVolume(contents, 80, 'out');
+  advance(300);
+  expect(first.volume).toBeCloseTo(0.4);
+  await applyMediaVolume(contents, 60);
+  expect(first.volume).toBeCloseTo(0.3);
+  advance(300);
+  await fadeOut;
+  expect(first.volume).toBe(0);
+
+  current = next;
+  await applyMediaVolume(contents, 60, 'in');
+  advance(1000);
+  expect(next.volume).toBe(0);
+  next.paused = false;
+  listeners.get('playing')({ target: next });
+  advance(300);
+  expect(next.volume).toBeCloseTo(0.3);
+  advance(300);
+  expect(next.volume).toBeCloseTo(0.6);
+  await applyMediaVolume({ ...contents, getURL: () => address + '&stale=1' }, 60, 'out');
+  expect(next.volume).toBeCloseTo(0.6);
 });
 
 test('les pages de séance et leurs liens internes restent dans Electron', () => {

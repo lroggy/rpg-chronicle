@@ -34,6 +34,8 @@ export default defineConfig([
   },
   {
     files: ['desktop/media-volume.cjs'],
-    languageOptions: { globals: { document: 'readonly', HTMLMediaElement: 'readonly', location: 'readonly' } },
+    languageOptions: { globals: {
+      document: 'readonly', HTMLMediaElement: 'readonly', location: 'readonly', performance: 'readonly', setTimeout: 'readonly',
+    } },
   },
 ]);

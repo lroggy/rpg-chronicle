@@ -1,8 +1,9 @@
 const { app, BaseWindow, Menu, session, View, WebContentsView, ipcMain } = require('electron');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { workspacePages } = require('./workspace-pages.cjs');
-const { applyMediaVolume } = require('./media-volume.cjs');
+const { applyMediaVolume, fadeDuration } = require('./media-volume.cjs');
 
 const homepage = 'https://www.youtube.com/';
 const origin = new URL(app.commandLine.getSwitchValue('ambiance-origin'));
@@ -83,11 +84,27 @@ else {
     site.on('will-navigate', event => { if (!youtubeAddress(event.url)) event.preventDefault(); });
     site.on('will-redirect', event => { if (event.isMainFrame && !youtubeAddress(event.url)) event.preventDefault(); });
     let loaded = false;
+    let ambianceVolume = null;
+    let navigation = 0;
+    let fadeOnLoad = false;
     const navigate = async (input) => {
       const url = youtubeAddress(input);
       if (!url) throw new Error('Saisis une URL HTTPS YouTube ou Google Connexion.');
+      const request = ++navigation;
+      const transition = loaded;
       loaded = true;
-      await site.loadURL(url);
+      if (transition && !site.isLoadingMainFrame()) {
+        await Promise.race([applyMediaVolume(site, ambianceVolume, 'out'), delay(fadeDuration + 400, undefined, { ref: false })]);
+      }
+      if (request !== navigation || site.isDestroyed()) return;
+      fadeOnLoad = transition;
+      try { await site.loadURL(url); }
+      catch (problem) {
+        if (request !== navigation) return;
+        fadeOnLoad = false;
+        void applyMediaVolume(site, ambianceVolume, 'restore');
+        throw problem;
+      }
     };
     site.setWindowOpenHandler(({ url }) => {
       // The first prototype uses one tab, including links that ask for a new one.
@@ -100,13 +117,20 @@ else {
     site.on('did-navigate', announceAddress);
     site.on('did-navigate-in-page', announceAddress);
     control.on('did-finish-load', announceAddress);
-    let ambianceVolume = null;
-    site.on('dom-ready', () => applyMediaVolume(site, ambianceVolume));
+    const updateDocumentVolume = () => {
+      const action = fadeOnLoad ? 'in' : 'volume';
+      fadeOnLoad = false;
+      void applyMediaVolume(site, ambianceVolume, action);
+    };
+    site.on('dom-ready', updateDocumentVolume);
+    site.on('did-navigate-in-page', event => {
+      if (event.isMainFrame && fadeOnLoad) updateDocumentVolume();
+    });
     ipcMain.on('ambiance:volume', (event, percent) => {
       if (event.sender !== control || !isDashboardFrame(event.senderFrame) ||
           !Number.isInteger(percent) || percent < 0 || percent > 100) return;
       ambianceVolume = percent;
-      applyMediaVolume(site, ambianceVolume);
+      void applyMediaVolume(site, ambianceVolume);
     });
     ipcMain.handle('ambiance:navigate', async (event, url) => {
       if (event.sender !== control || !isDashboardFrame(event.senderFrame)) {
