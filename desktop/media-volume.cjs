@@ -1,7 +1,9 @@
+const { audioSource } = require('./audio-source.cjs');
+
 const fadeDuration = 600;
 
 function setMediaVolume(value, action, duration, target) {
-  if (location.protocol !== 'https:' || !(location.hostname === 'youtube.com' || location.hostname.endsWith('.youtube.com'))) return;
+  if (location.protocol !== 'https:') return;
   if (target && location.href !== target) return;
   const state = globalThis.ambianceMediaVolume ??= {
     master: null, level: 1, incoming: false, change: 0, original: new WeakMap(),
@@ -67,12 +69,11 @@ function setMediaVolume(value, action, duration, target) {
 
 async function applyMediaVolume(contents, percent, action = 'volume') {
   if (contents.isDestroyed() || (percent === null && action === 'volume')) return;
-  const url = URL.parse(contents.getURL());
-  if (url?.protocol !== 'https:' || !(url.hostname === 'youtube.com' || url.hostname.endsWith('.youtube.com'))) return;
+  const url = audioSource(contents.getURL());
+  if (!url) return;
   const value = percent === null ? null : percent / 100;
-  const target = action === 'out' || action === 'in' ? url.href : null;
   await contents.executeJavaScriptInIsolatedWorld(1001, [{
-    code: `(${setMediaVolume})(${JSON.stringify(value)}, ${JSON.stringify(action)}, ${fadeDuration}, ${JSON.stringify(target)})`,
+    code: `(${setMediaVolume})(${JSON.stringify(value)}, ${JSON.stringify(action)}, ${fadeDuration}, ${JSON.stringify(url.href)})`,
   }]).catch(() => {});
 }
 

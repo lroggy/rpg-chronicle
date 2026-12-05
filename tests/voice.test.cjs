@@ -614,10 +614,14 @@ test('Ambiance enregistre l’arborescence de la campagne active et protège les
       renameSync(pluralPath,path);
       const aube = await (await read('aube')).json();
       assert.deepEqual(aube.nodes,[{label:'Forêt',url}]);
-      const invalid = await save('aube',{revision:aube.revision,nodes:[{label:'Forêt',url:'https://youtube.com.example.test/'}]});
+      const invalid = await save('aube',{revision:aube.revision,nodes:[{label:'Forêt',url:'https://127.0.0.1/fichier.mp3'}]});
       assert.equal(invalid.status,409);
       assert.deepEqual(await (await read('aube')).json(),aube);
-      assert.equal((await save('aube',{revision:aube.revision,nodes:[]})).status,200);
+      const web = [{label:'Exemple',url:'https://suno.com/song/fixture?sh=exemple'}];
+      assert.equal((await save('aube',{revision:aube.revision,nodes:web})).status,200);
+      const updated = await (await read('aube')).json();
+      assert.deepEqual(updated.nodes,web);
+      assert.equal((await save('aube',{revision:updated.revision,nodes:[]})).status,200);
       assert.deepEqual(JSON.parse(readFileSync(path,'utf8')),[]);
       assert.equal(existsSync(pluralPath),false);
       writeFileSync(path,'{');

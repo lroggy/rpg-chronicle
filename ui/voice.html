@@ -142,8 +142,8 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <details id="ambiance" class="panel">
 <summary><span class="runtime-summary"><strong>Ambiance</strong><span id="broadcastStatus" role="status"></span></span></summary>
 <div id="ambianceControls" hidden>
-<form id="desktopNavigate" class="bar" aria-label="Adresse YouTube">
-<input id="desktopAddress" type="url" aria-label="Adresse du site" value="https://www.youtube.com/" required maxlength="4096">
+<form id="desktopNavigate" class="bar" aria-label="Adresse du morceau">
+<input id="desktopAddress" type="url" aria-label="Adresse du site ou du fichier audio" value="https://www.youtube.com/" required maxlength="8192">
 <button type="submit">Ouvrir</button>
 <button id="desktopHome" type="button">Accueil YouTube</button>
 </form>
@@ -178,8 +178,8 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <form id="musicForm" hidden>
 <label for="musicLabel">Nom</label>
 <input id="musicLabel" required>
-<label id="musicUrlLabel" for="musicUrl">URL YouTube</label>
-<input id="musicUrl" type="url">
+<label id="musicUrlLabel" for="musicUrl">URL du morceau ou de la page</label>
+<input id="musicUrl" type="url" maxlength="8192">
 <div class="bar"><button id="musicSave" class="primary" type="submit">Enregistrer</button><button id="musicCancel" type="button">Annuler</button></div>
 </form>
 <div id="musicTree"></div>

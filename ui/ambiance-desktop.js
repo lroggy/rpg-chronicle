@@ -10,7 +10,7 @@ async function navigate(url) {
   error.textContent = '';
   try { await desktop.navigate(url); }
   catch {
-    if (request === navigation) error.textContent = 'Impossible d’ouvrir cette page. Essaie une adresse YouTube en HTTPS.';
+    if (request === navigation) error.textContent = 'Impossible d’ouvrir cette page. Vérifie son adresse HTTPS.';
   }
 }
 

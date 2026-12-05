@@ -5,13 +5,32 @@ const { URL } = require('node:url');
 const { createContext, runInContext, runInNewContext } = require('node:vm');
 const { expect, test } = require('@jest/globals');
 const { applyMediaVolume } = require('../desktop/media-volume.cjs');
+const { audioSource, isPublicWebHost } = require('../desktop/audio-source.cjs');
+
+test('Ambiance accepte les lecteurs et fichiers HTTPS sans ouvrir les adresses locales', () => {
+  for (const address of [
+    'https://www.youtube.com/watch?v=fixture',
+    'https://open.spotify.com/track/fixture',
+    'https://app.notion.com/p/fixture',
+    'https://public-notes.notion.site/fixture',
+    'https://suno.com/song/fixture?sh=partage',
+    'https://media.example.com/piste.mp3?signature=exemple',
+  ]) expect(audioSource(address)?.href).toBe(address);
+  for (const address of [
+    'http://www.youtube.com/', 'https://localhost/', 'https://serveur.local/piste.mp3',
+    'https://0x7f000001/', 'https://[::1]/', 'https://192.168.1.1/', 'https://example.com:8443/',
+    'https://user:password@example.com/', 'file:///tmp/piste.mp3', 'javascript:alert(1)',
+  ]) expect(audioSource(address)).toBeNull();
+  expect(isPublicWebHost('foo.localhost.')).toBe(false);
+  expect(isPublicWebHost('cdn.suno.ai')).toBe(true);
+});
 
 test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau morceau', async () => {
   class HTMLMediaElement { volume = 1; paused = true; readyState = 4; }
   const first = new HTMLMediaElement();
   const next = new HTMLMediaElement();
   const listeners = new Map();
-  const address = 'https://www.youtube.com/watch?v=fixture';
+  const address = 'https://suno.com/song/fixture';
   const timers = [];
   let time = 0;
   let current = first;
@@ -20,7 +39,7 @@ test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau mor
     for (const tick of timers.splice(0)) tick();
   };
   const renderer = createContext({
-    HTMLMediaElement, location: { protocol: 'https:', hostname: 'www.youtube.com', href: address },
+    HTMLMediaElement, location: { protocol: 'https:', hostname: 'suno.com', href: address },
     performance: { now: () => time }, setTimeout: (callback) => timers.push(callback),
     document: {
       addEventListener(event, listener) { listeners.set(event, listener); },
@@ -41,7 +60,7 @@ test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau mor
   expect(first.volume).toBe(0);
   listeners.get('play')({ target: next });
   expect(next.volume).toBe(0);
-  applyMediaVolume({ ...contents, getURL: () => 'https://accounts.google.com/' }, 80);
+  applyMediaVolume({ ...contents, getURL: () => 'http://127.0.0.1/' }, 80);
   expect(first.volume).toBe(0);
 
   await applyMediaVolume(contents, 80);

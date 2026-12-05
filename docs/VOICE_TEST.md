@@ -22,7 +22,9 @@ Depuis le bilan, utilise **Relire et corriger**, **Texte brut**, **Texte corrig�
 
 Relance **RPG-Chronicle.cmd**, puis déplie le bloc **Ambiance** dans la régie de bureau. Le navigateur à un onglet s’ouvre sur YouTube. Tu peux te connecter directement sur le site. Le profil de navigation persiste dans `local/ambiance-browser`. [Navigateurs compatibles avec la connexion Google](https://support.google.com/accounts/answer/7675428?hl=fr)
 
-Pour ajouter des favoris à une campagne, place `musiques.json` à côté de son `voice.json` dans `local/campaigns`. La régie accepte aussi `musique.json`. Un dossier a un `label` et une liste `children` qui peut contenir des sous-dossiers ou des musiques. Une musique a un `label` et une `url` YouTube en HTTPS. La colonne de gauche s’actualise au changement de campagne. Après avoir édité le fichier, clique sur **Actualiser**. Un clic sur le nom d’une musique ouvre sa page dans le navigateur intégré.
+Pour ajouter des favoris à une campagne, place `musiques.json` à côté de son `voice.json` dans `local/campaigns`. La régie accepte aussi `musique.json`. Un dossier a un `label` et une liste `children` qui peut contenir des sous-dossiers ou des musiques. Une musique a un `label` et une `url` web en HTTPS. La colonne de gauche s’actualise au changement de campagne. Après avoir édité le fichier, clique sur **Actualiser**. Un clic sur le nom d’une musique ouvre sa page dans le navigateur intégré.
+
+Colle le lien d’un morceau Suno, une page Notion avec un bloc audio ou une URL audio directe dans la barre d’adresse. Pour Notion, préfère le lien de la page si celui du fichier expire. Connecte-toi au site dans l’onglet si nécessaire. Les liens Spotify s’ouvrent aussi dans l’onglet. La lecture dépend notamment de la disponibilité de Widevine pour les pistes protégées. [Lecteur web Spotify](https://support.spotify.com/fr/article/web-player-help/) · [Fichiers audio dans Notion](https://www.notion.com/help/images-files-and-media)
 
 Clique sur **Modifier** dans **Musiques de campagne** pour gérer la bibliothèque depuis la régie. Sélectionne un dossier pour y ajouter un sous-dossier ou une musique. Sélectionne une entrée pour modifier son nom, son URL ou la supprimer. **Racine** permet d’ajouter une entrée au premier niveau. Chaque enregistrement met à jour le fichier local de la campagne. Si le fichier a changé depuis son ouverture, **Actualiser** charge la dernière version.
 
@@ -42,9 +44,9 @@ Replie **Ambiance** ou mets la capture des voix en pause pour vérifier que la d
 
 Le bot encode la musique en Opus stéréo à 48 kHz, avec un débit cible de 128 kbit/s. Pour comparer le rendu, écoute le même passage dans le navigateur intégré puis dans Discord, à niveau comparable. [Plage de débits recommandée pour la musique stéréo](https://www.rfc-editor.org/rfc/rfc7587.html#section-3.1.1)
 
-Le curseur **Volume d’ambiance** s’applique au son de YouTube avant sa diffusion. Il sert aussi bien pendant l’écoute locale que pendant le partage Discord. La régie mémorise le dernier réglage.
+Le curseur **Volume d’ambiance** agit sur les médias HTML de la page avant la diffusion. Il sert aussi bien pendant l’écoute locale que pendant le partage Discord. La régie mémorise le dernier réglage.
 
-Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le morceau actuel baisse sur environ 600 ms. Le nouveau monte jusqu’au volume réglé dès que YouTube commence à le lire.
+Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le fondu diminue le volume du lecteur de la page actuelle sur environ 600 ms, puis le remonte quand le média suivant commence à jouer.
 
 ## Écouter et valider
 

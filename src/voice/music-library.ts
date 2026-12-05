@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { audioSource } from '../../desktop/audio-source.cjs';
 
 type MusicNode = { label: string; children: MusicNode[] } | { label: string; url: string };
 
@@ -10,13 +11,12 @@ function parseNode(input: unknown): MusicNode {
   if (typeof label !== 'string' || !label.trim()) throw new Error('Le champ label est obligatoire.');
   if (Array.isArray(children) && url === undefined) return { label: label.trim(), children: children.map(parseNode) };
   if (typeof url === 'string' && children === undefined) {
-    const address = URL.parse(url.trim());
-    if (address?.protocol === 'https:' && !address.username && !address.password && !address.port &&
-        /^(?:[\w-]+\.)*youtube\.com$|^youtu\.be$/.test(address.hostname)) {
+    const address = audioSource(url);
+    if (address) {
       return { label: label.trim(), url: address.href };
     }
   }
-  throw new Error('Chaque entrée doit contenir un dossier children ou une URL YouTube en HTTPS.');
+  throw new Error('Chaque entrée doit contenir un dossier children ou une URL web en HTTPS.');
 }
 
 const hash = (source: string) => createHash('sha256').update(source).digest('hex');

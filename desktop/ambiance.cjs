@@ -4,6 +4,7 @@ const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { workspacePages } = require('./workspace-pages.cjs');
 const { applyMediaVolume, fadeDuration } = require('./media-volume.cjs');
+const { audioSource, isPublicWebHost } = require('./audio-source.cjs');
 
 const homepage = 'https://www.youtube.com/';
 const origin = new URL(app.commandLine.getSwitchValue('ambiance-origin'));
@@ -13,15 +14,6 @@ const controlUrl = origin.origin + '/';
 const profile = join(__dirname, '../local/ambiance-browser');
 mkdirSync(profile, { recursive: true });
 app.setPath('userData', profile);
-
-function youtubeAddress(input) {
-  if (typeof input !== 'string' || input.length > 4096) return;
-  const url = URL.parse(input);
-  if (url?.protocol !== 'https:' || url.username || url.password || url.port) return;
-  const host = url.hostname;
-  if (host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be' ||
-      host === 'accounts.google.com' || host === 'consent.google.com') return url.href;
-}
 
 if (!app.requestSingleInstanceLock()) app.exit(2);
 else {
@@ -63,8 +55,13 @@ else {
     };
     const isDashboardFrame = (source) => source === control.mainFrame && isDashboard(source?.url);
     browserSession.webRequest.onBeforeRequest((request, respond) => {
-      const sameOrigin = URL.parse(request.url)?.origin === origin.origin;
-      respond({ cancel: sameOrigin && request.webContentsId !== control.id });
+      if (request.webContentsId === control.id) { respond({}); return; }
+      const target = URL.parse(request.url);
+      const network = target && ['http:', 'https:', 'ws:', 'wss:'].includes(target.protocol);
+      respond({ cancel: Boolean(network && !isPublicWebHost(target.hostname)) });
+    });
+    browserSession.on('will-download', (event, _item, contents) => {
+      if (contents?.id !== control.id) event.preventDefault();
     });
     browserSession.setPermissionCheckHandler((contents, permission) =>
       contents === control && permission === 'display-capture' && isDashboard(control.getURL()));
@@ -73,7 +70,7 @@ else {
     browserSession.setDisplayMediaRequestHandler((request, respond) => {
       if (!isDashboardFrame(request.frame) ||
           !request.userGesture || !request.audioRequested || !request.videoRequested ||
-          site.isDestroyed() || !youtubeAddress(site.getURL())) { respond(null); return; }
+          site.isDestroyed() || !audioSource(site.getURL())) { respond(null); return; }
       const frame = site.mainFrame;
       respond({ audio: frame, video: frame, enableLocalEcho: false });
     });
@@ -81,15 +78,15 @@ else {
     control.on('will-frame-navigate', event => { if (!isDashboard(event.url)) event.preventDefault(); });
     control.on('will-redirect', event => { if (!isDashboard(event.url)) event.preventDefault(); });
     control.setWindowOpenHandler(workspacePages(origin.origin, focusDashboard));
-    site.on('will-navigate', event => { if (!youtubeAddress(event.url)) event.preventDefault(); });
-    site.on('will-redirect', event => { if (event.isMainFrame && !youtubeAddress(event.url)) event.preventDefault(); });
+    site.on('will-navigate', event => { if (!audioSource(event.url)) event.preventDefault(); });
+    site.on('will-redirect', event => { if (event.isMainFrame && !audioSource(event.url)) event.preventDefault(); });
     let loaded = false;
     let ambianceVolume = null;
     let navigation = 0;
     let fadeOnLoad = false;
     const navigate = async (input) => {
-      const url = youtubeAddress(input);
-      if (!url) throw new Error('Saisis une URL HTTPS YouTube ou Google Connexion.');
+      const url = audioSource(input);
+      if (!url) throw new Error('Saisis l’adresse HTTPS d’un site web ou d’un fichier audio.');
       const request = ++navigation;
       const transition = loaded;
       loaded = true;
@@ -98,7 +95,7 @@ else {
       }
       if (request !== navigation || site.isDestroyed()) return;
       fadeOnLoad = transition;
-      try { await site.loadURL(url); }
+      try { await site.loadURL(url.href); }
       catch (problem) {
         if (request !== navigation) return;
         fadeOnLoad = false;
@@ -108,7 +105,7 @@ else {
     };
     site.setWindowOpenHandler(({ url }) => {
       // The first prototype uses one tab, including links that ask for a new one.
-      if (youtubeAddress(url)) setImmediate(() => void navigate(url).catch(() => {}));
+      if (audioSource(url)) setImmediate(() => void navigate(url).catch(() => {}));
       return { action: 'deny' };
     });
     const announceAddress = () => {

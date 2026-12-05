@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Sources web HTTPS dans Ambiance, y compris les pages de lecture Suno, Notion et Spotify et les liens audio directs.
+
 - Fondu de sortie et d’entrée lors des changements de morceau depuis la régie.
 
 - Curseur de volume d’Ambiance pour l’écoute YouTube locale et la diffusion Discord.
