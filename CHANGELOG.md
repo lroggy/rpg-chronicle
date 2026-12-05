@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Design Studio pour la régie vocale, avec capture et pistes côte à côte sur grand écran et bilan en pleine largeur.
+
 - Configuration locale de la session générique et création de campagnes dans la régie, avec choix du bot et édition des rôles et personnages des participants.
 - Relecture sous la réplique, couleurs par piste, étiquettes, exclusions groupées et restauration des répliques supprimées.
 - Lexiques de campagne et de français général séparés, détection de crédits parasites et découpage des répliques autour des silences longs.

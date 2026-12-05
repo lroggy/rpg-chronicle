@@ -1,44 +1,68 @@
 <!doctype html>
-<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RPG Chronicle · Régie vocale</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#202e29;font:16px/1.5 system-ui,sans-serif}
-main{width:min(650px,100%);margin:5vh auto;padding:24px}header{border-bottom:2px solid #2f473a;padding-bottom:14px}
-h1{font:500 clamp(32px,7vw,46px) Georgia,serif;margin:0}h2{font:500 24px Georgia,serif;margin:0 0 12px}
-section{margin:24px 0}.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-select,button,input:not([type=checkbox]){font:inherit;padding:9px 14px;border:1px solid #798479;border-radius:6px;background:#fff;color:inherit;max-width:100%}
-.bar[hidden],form[hidden]{display:none}
-form{margin-top:12px;padding:14px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px}
+:root{color-scheme:dark;--page:#151c21;--paper:#1d252b;--field:#26323a;--ink:#f3f5f6;--muted:#becbd3;--line:#485862;--action:#aedec7;--action-ink:#17392c;--alarm:#ff9e9d}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{width:min(1120px,100%);margin:auto;padding:clamp(16px,4vw,48px)}
+header{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+h1{font:600 clamp(28px,5vw,42px)/1.1 system-ui,sans-serif;margin:0}
+h2{font-size:1.04rem;line-height:1.35;margin:0 0 12px}
+h3{font-size:.98rem;margin:0 0 12px}
+.campaign-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+select,button,input:not([type=checkbox]),.report-link{font:inherit;padding:7px 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:inherit;max-width:100%}
+.panel{min-width:0;padding:clamp(14px,2.4vw,22px);background:var(--paper);border:1px solid var(--line);border-radius:10px}
+#campaignSetup{margin:0 0 10px}
+.studio-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:10px}
+#report{grid-column:1/-1}
+form{margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:8px}
 .track-detail{text-align:right}.track-detail button{display:block;margin-left:auto;padding:2px 6px;font-size:.8rem}
 button{cursor:pointer}button:disabled,select:disabled{opacity:.5;cursor:default}
-.primary{background:#264b3e;color:white}.danger{color:#8e2022;border-color:#a12729}article{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px}
-#phase{font-weight:700}#phase.live{color:#a12729}#clock{margin-left:auto;font:600 26px monospace}
-ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;border-top:1px solid #d6dacd;padding:8px 0;gap:12px}
-#error{color:#a12729}small{color:#506158}label{display:block;margin-bottom:6px}
-#report{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px}
-#history{width:100%}#reportStatus{font-weight:600}#duration,#interruptions{color:#506158}
+.primary,.report-link.primary{background:var(--action);color:var(--action-ink);border-color:var(--action);font-weight:650}
+.danger{color:var(--alarm);border-color:#a76465}
+button:not(:disabled):hover,.report-link:hover{border-color:var(--action);box-shadow:0 0 0 1px var(--action)}
+#bot{display:block;margin-top:6px}#bot:empty{display:none}
+#phase{display:flex;align-items:center;gap:8px;font-weight:650;margin-top:16px}
+#phase::before{content:"";width:8px;aspect-ratio:1;border-radius:50%;background:var(--muted)}
+#phase.live{color:var(--alarm)}#phase.live::before{background:var(--alarm)}
+#clock{display:block;font:600 clamp(32px,6vw,48px)/1 ui-monospace,monospace;font-variant-numeric:tabular-nums;margin:12px 0 16px}
+#hint{display:block;margin-top:10px}#hint:empty,#error:empty,#sessionNotice:empty{display:none}
+ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0;gap:12px}
+li>span:first-child{min-width:0;overflow-wrap:anywhere}
+#error{color:var(--alarm)}small,#duration,#interruptions{color:var(--muted)}
+label{display:block;margin-bottom:6px}.control label{font-size:.875rem}
+#history{width:min(100%,36rem)}#reportStatus{font-weight:600}
 .report-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
-.report-actions:empty,.report-actions[hidden],.report-footer[hidden]{display:none}
-.report-link{padding:9px 12px;border:1px solid #798479;border-radius:6px;color:inherit;text-decoration:none;background:#fff}
-.report-link.primary{background:#264b3e;color:#fff;border-color:#264b3e}
-.report-link:hover{border-color:#264b3e;box-shadow:0 0 0 1px #264b3e}
-.report-link small{display:block;font-weight:400}.report-link.primary small{color:#e4eee6}
-.report-link:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid #264b3e;outline-offset:3px}
-.report-footer{margin-top:16px;padding-top:12px;border-top:1px solid #d6dacd;text-align:right}
-.participation{margin:16px 0 0;padding:16px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px}
+.report-actions:empty{display:none}
+.report-link{text-decoration:none}
+.report-link small{display:block;font-weight:400}.report-link.primary small{color:inherit}
+:is(a,button,select,input):focus-visible{outline:2px solid var(--action);outline-offset:3px}
+.report-footer{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);text-align:right}
+.participation{margin:16px 0 0;padding-top:16px;border-top:1px solid var(--line)}
 .participation figcaption{font-weight:600}.participation figcaption small{display:block;font-weight:400}
-.participation label{margin:8px 0 0;font-size:.875rem}.participation label[hidden]{display:none}
+.participation label{margin:8px 0 0;font-size:.875rem}
 .participation-body{margin-top:12px;display:grid;grid-template-columns:clamp(72px,24vw,136px) minmax(0,1fr);align-items:center;gap:14px}
-#participationPie{width:100%;aspect-ratio:1;border-radius:50%;background:#e4e9e1}
+#participationPie{width:100%;aspect-ratio:1;border-radius:50%;background:var(--line)}
 #participationLegend{min-width:0;margin:0}#participationLegend li{gap:6px;flex-wrap:wrap;padding:6px 0}
 .player-name{display:flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere}
 .player-color{width:10px;height:10px;flex:none;border-radius:50%}
 .player-share{font-variant-numeric:tabular-nums;margin-left:auto}
-</style><main><header><small>RPG Chronicle</small><h1>Régie vocale</h1></header>
-<section><label for="campaign">Campagne</label><div class="bar"><select id="campaign" aria-describedby="bot"></select><button id="newCampaign">Créer une campagne</button></div>
-<div class="bar"><label for="botChoice">Bot Discord</label><select id="botChoice"></select> <small id="bot"></small></div>
-<button id="setupGeneric" hidden>Configurer Nilo pour la session générique</button>
-<form id="campaignSetup" hidden>
+@media(max-width:720px){.studio-grid{grid-template-columns:minmax(0,1fr)}}
+</style></head>
+<body><main>
+<header>
+<div><small>RPG Chronicle</small><h1>Régie vocale</h1></div>
+<div class="campaign-controls">
+<div class="control"><label for="campaign">Campagne</label><select id="campaign"></select></div>
+<div class="control"><label for="botChoice">Bot Discord</label><select id="botChoice" aria-describedby="bot"></select></div>
+<button id="newCampaign">Créer une campagne</button>
+<button id="setupGeneric" hidden>Configurer Nilo</button>
+</div>
+</header>
+<form id="campaignSetup" class="panel" hidden>
 <h2 id="setupTitle"></h2>
 <div class="bar" id="newCampaignFields">
 <label>Identifiant <input name="campaign" pattern="[a-z][a-z0-9-]{0,40}" placeholder="ma-campagne" required></label>
@@ -61,12 +85,19 @@ ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;borde
 </div>
 <small>Laisse le jeton vide s’il est déjà enregistré sur ce poste.</small>
 <div class="bar"><button class="primary">Enregistrer</button><button type="button" id="closeSetup">Annuler</button></div>
-</form></section>
-<section><label for="channel">Salon vocal</label><div class="bar"><select id="channel"></select><button id="join">Rejoindre</button><button id="reload" title="Actualiser les salons">Actualiser</button></div></section>
-<article><div class="bar"><span id="phase" role="status">Connexion à la régie…</span><time id="clock" title="Durée enregistrée">00:00</time></div>
-<hr><div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
-<small id="hint"></small></article>
-<section><h2>Pistes à enregistrer</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small>
+</form>
+<p id="sessionNotice" role="status"></p>
+<p id="error" role="alert"></p>
+<div class="studio-grid">
+<section class="panel" aria-labelledby="captureTitle">
+<h2 id="captureTitle">Capture vocale</h2>
+<label for="channel">Salon vocal</label><div class="bar"><select id="channel"></select><button id="join">Rejoindre</button><button id="reload" title="Actualiser les salons">Actualiser</button></div>
+<small id="bot"></small>
+<span id="phase" role="status">Connexion à la régie…</span>
+<time id="clock" title="Durée enregistrée">00:00</time>
+<div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
+<small id="hint"></small></section>
+<section class="panel"><h2>Pistes à enregistrer</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small>
 <form id="participantForm" hidden>
 <h3 id="participantName"></h3>
 <div class="bar"><label>Rôle <select name="role" id="participantRole"><option value="">Aucun rôle</option><option value="joueur">Joueur</option><option value="mj">MJ</option></select></label></div>
@@ -82,7 +113,7 @@ ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;borde
 <div><small id="participationEmpty"></small><ul id="participationLegend"></ul></div>
 </div>
 </figure></section>
-<section id="report" hidden><h2>Bilan de session</h2>
+<section id="report" class="panel" hidden><h2>Bilan de session</h2>
 <label for="history">Session à consulter</label><select id="history"></select>
 <p id="reportStatus" role="status"></p><p id="duration"></p><ul id="trackReport"></ul><p id="interruptions"></p>
 <div id="transcriptActions" class="report-actions" hidden>
@@ -93,13 +124,12 @@ ul{list-style:none;padding:0}li{display:flex;justify-content:space-between;borde
 <button id="reportRetry" hidden>Relancer la transcription</button>
 <div id="reportFooter" class="report-footer" hidden><button id="deleteSession" class="danger">Supprimer la session</button></div>
 </section>
-<p id="sessionNotice" role="status"></p>
-<p id="error" role="alert"></p></main>
+</div></main>
 <script>
 const el=id=>document.getElementById(id);
 const sizeFormat=new Intl.NumberFormat('fr',{maximumFractionDigits:1});
 const percentFormat=new Intl.NumberFormat('fr',{style:'percent',maximumFractionDigits:1});
-const palette=['#286755','#a44a32','#355f9c','#806020','#783f80','#386a7e','#677636','#9c4870'];
+const palette=['#62bd95','#e68865','#85a9ed','#d5aa57','#bc87d0','#72bdcd','#b2c26c','#e48eae'];
 const playerColors=new Map();
 let participationSession;
 let pending=false, state={}, serial=0;
@@ -128,7 +158,7 @@ function render(){
  botChoice.disabled=locked||!!s||botChoice.options.length<2;
  el('bot').textContent=profile?'Bot Discord · '+profile.bot:'';
 
- el('phase').textContent=live?'● Enregistrement en cours':s?.phase||state.message||'Connexion à la régie…';el('phase').className=live?'live':'';
+ el('phase').textContent=live?'Enregistrement en cours':s?.phase||state.message||'Connexion à la régie…';el('phase').className=live?'live':'';
  const t=s?.seconds||0;el('clock').textContent=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':');
  el('join').disabled=locked||!!s||!profile||profile.needsSetup||!el('channel').value;if(state.channel)el('channel').value=state.channel;el('channel').disabled=locked||!!s;el('reload').disabled=locked||!!s||!profile||profile.needsSetup;
  el('start').disabled=locked||!s?.canStart;el('pause').disabled=locked||!live;el('stop').disabled=locked||closed;
@@ -414,4 +444,4 @@ setupForm.onsubmit=async event=>{
 };
 for(const cmd of ['join','start','pause','stop','retry'])el(cmd).onclick=()=>action(cmd,state.campaign);
 el('reload').onclick=channels;render();refresh();setInterval(refresh,1000);
-</script></html>
+</script></body></html>

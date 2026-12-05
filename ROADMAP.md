@@ -48,5 +48,5 @@ La publication Notion des deux textes approuvés est implémentée et vérifiée
 - [x] Supprimer une réplique avec restauration possible. Exclure une réplique ou une sélection de la génération.
 - [x] Associer les participants en vocal à leurs personnages depuis la régie.
 - [x] Proposer une adresse locale stable, avec port substituable en cas de conflit.
-- [ ] Valider un des [trois prototypes de régie](docs/regie-designs.html) avant de généraliser son design.
+- [x] Adopter le design Studio pour la régie vocale à la suite du choix parmi les [trois prototypes](docs/regie-designs.html).
 - [x] Écarter les crédits de sous-titres probables de la génération et signaler les répétitions à vérifier.
