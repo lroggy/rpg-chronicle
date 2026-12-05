@@ -111,8 +111,16 @@ export async function record(path: string, selected?: string, onClose?: (message
       }
       session.roster(states.map(s => s.id));
     };
-    const available = () => !stopped && client.isReady() && guild.available && guild.members.me?.voice.channelId === c.channelId &&
-      connection.state.status === Status.Ready && Boolean(connection.voicePrivacyCode);
+    const voiceConnected = () => !stopped && client.isReady() && guild.available &&
+      guild.members.me?.voice.channelId === c.channelId && connection.state.status === Status.Ready;
+    const available = () => voiceConnected() && Boolean(connection.voicePrivacyCode);
+    function playbackWaitReason() {
+      if (stopPending) return 'Session vocale terminée.';
+      if (!voiceConnected()) return 'Connexion du bot au salon vocal en cours…';
+      if (connection.voicePrivacyCode) return null;
+      return session.members.size ? 'En attente du chiffrement vocal Discord…' :
+        'Le bot est seul dans le salon. Rejoins-le pour lancer la diffusion.';
+    }
     function interrupt(reason: string) {
       if (stopped || stopPending) return;
       session.pause(reason);
@@ -243,9 +251,13 @@ export async function record(path: string, selected?: string, onClose?: (message
       (oral ? session.oralConsentAvailable : session.unanimous) && !session.recording;
     const controls: VoiceControls = {
       ambiance: {
-        status: () => ({ ready: !stopPending && available(), channel: channel.name, session: sessionId }),
+        status() {
+          const reason = playbackWaitReason();
+          return { ready: !reason, reason, channel: channel.name, session: sessionId };
+        },
         start() {
-          if (stopPending || !available()) throw new Error('Attends que le bot soit connecté au salon vocal.');
+          const reason = playbackWaitReason();
+          if (reason) throw new Error(reason);
           if (!guild.members.me?.permissionsIn(channel).has(PermissionFlagsBits.Speak) || guild.members.me.voice.serverMute) {
             throw new Error('Le bot doit avoir la permission Parler dans ce salon et être autorisé à prendre la parole.');
           }

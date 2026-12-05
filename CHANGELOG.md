@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Message d’attente dans Ambiance quand le bot est seul ou que Discord prépare la connexion chiffrée.
+
 - Navigateur d’ambiance intégré à la régie dans un bloc pleine largeur qui peut être replié pendant la diffusion Discord.
 
 - Coupure automatique du son local de l’onglet pendant sa diffusion sur Discord.

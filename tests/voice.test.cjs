@@ -350,6 +350,17 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     fs.writeFileSync('config.json',JSON.stringify({campaign:'essai',applicationId:bot,guildId:id,channelId:id,operatorId:id,consentMode:'oral',excludedParticipantIds:[newcomer],tokenEnv:'RPG_DISCORD_TOKEN_TEST'}));
     const controls=await record('config.json');
     guild.members.me.voice.channelId=id;
+    const operatorIn={id,guild,channelId:id}, operatorOut={...operatorIn,channelId:null};
+    conn.voicePrivacyCode='';
+    guild.voiceStates.cache.delete(id);
+    client.emit(discord.Events.VoiceStateUpdate,operatorIn,operatorOut);
+    assert.match(controls.ambiance.status().reason,/Le bot est seul/);
+    assert.throws(()=>controls.ambiance.start(),/Rejoins-le/);
+    guild.voiceStates.cache.set(id,operatorIn);
+    client.emit(discord.Events.VoiceStateUpdate,operatorOut,operatorIn);
+    assert.match(controls.ambiance.status().reason,/chiffrement/);
+    conn.voicePrivacyCode='fixture';
+    assert.equal(controls.ambiance.status().ready,true);
     const broadcast=controls.ambiance.start();
     assert.equal(controls.snapshot().phase,'En pause');
     assert.deepEqual(ears,[true,true]);

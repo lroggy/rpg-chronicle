@@ -13,7 +13,7 @@ function render() {
   status.textContent = broadcast ? 'Diffusion vers ' + broadcast.channel + ' · son local coupé' :
     selecting ? 'Connexion au son de cet onglet…' :
     !supported ? 'Régie de bureau requise' :
-    target?.ready ? 'Salon Discord · ' + target.channel : 'Fais rejoindre un salon vocal au bot depuis la régie.';
+    target?.ready ? 'Salon Discord · ' + target.channel : target?.reason || 'Fais rejoindre un salon vocal au bot depuis la régie.';
 }
 
 async function updateTarget() {
