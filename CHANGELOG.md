@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Relecture, textes brut et corrigé, comptes-rendus et mémoire de campagne ouverts dans des fenêtres Electron.
+
 - Message d’attente dans Ambiance quand le bot est seul ou que Discord prépare la connexion chiffrée.
 
 - Navigateur d’ambiance intégré à la régie dans un bloc pleine largeur qui peut être replié pendant la diffusion Discord.

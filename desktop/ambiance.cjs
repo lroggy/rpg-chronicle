@@ -1,6 +1,7 @@
-const { app, BaseWindow, Menu, session, shell, View, WebContentsView, ipcMain } = require('electron');
+const { app, BaseWindow, Menu, session, View, WebContentsView, ipcMain } = require('electron');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
+const { workspacePages } = require('./workspace-pages.cjs');
 
 const homepage = 'https://www.youtube.com/';
 const origin = new URL(app.commandLine.getSwitchValue('ambiance-origin'));
@@ -46,6 +47,11 @@ else {
     }
     window.on('resize', layout);
     layout();
+    const focusDashboard = () => {
+      if (window.isDestroyed()) return;
+      if (window.isMinimized()) window.restore();
+      window.focus();
+    };
 
     // Both views need the same Chromium session for tab capture. Only the local
     // dashboard may reach the regie, invoke native commands or request capture.
@@ -72,13 +78,7 @@ else {
 
     control.on('will-frame-navigate', event => { if (!isDashboard(event.url)) event.preventDefault(); });
     control.on('will-redirect', event => { if (!isDashboard(event.url)) event.preventDefault(); });
-    control.setWindowOpenHandler(({ url }) => {
-      const target = URL.parse(url);
-      if (target?.origin === origin.origin && ['/memory', '/review', '/reports', '/transcript-view'].includes(target.pathname)) {
-        void shell.openExternal(target.href).catch(() => {});
-      }
-      return { action: 'deny' };
-    });
+    control.setWindowOpenHandler(workspacePages(origin.origin, focusDashboard));
     site.on('will-navigate', event => { if (!youtubeAddress(event.url)) event.preventDefault(); });
     site.on('will-redirect', event => { if (event.isMainFrame && !youtubeAddress(event.url)) event.preventDefault(); });
     const navigate = async (input) => {
@@ -121,7 +121,7 @@ else {
         void navigate(homepage).catch(() => {});
       }
     });
-    app.on('second-instance', () => { if (window.isMinimized()) window.restore(); window.focus(); });
+    app.on('second-instance', focusDashboard);
     window.on('closed', () => {
       if (!site.isDestroyed()) site.close();
       if (!control.isDestroyed()) control.close();

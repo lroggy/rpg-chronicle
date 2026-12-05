@@ -14,6 +14,10 @@ corepack yarn voice panel
 
 Dans la régie, sélectionner la campagne et le salon, puis cliquer sur **Rejoindre**. Le bot arrive en pause et publie ses boutons. Chaque personne clique sur **Je consens**. Le responsable clique sur **Démarrer / reprendre**. Le bot vérifie la présence d'un code DAVE actif avant le démarrage et pendant la capture. Tout participant peut refuser et suspendre ainsi la prise. Une arrivée ou un départ ordinaire laisse les autres pistes en cours. En mode Discord la nouvelle voix devient enregistrable après son accord. Une reconnexion vocale demande de nouveaux accords. Le bouton **Terminer** clôt la session. En cas d'arrêt du processus, relancer le bot crée une nouvelle session.
 
+## Consulter les séances dans la régie de bureau
+
+Depuis le bilan, utilise **Relire et corriger**, **Texte brut**, **Texte corrigé** ou **Comptes-rendus**. Le bouton **Mémoire de campagne** ouvre la recherche de la campagne choisie. Ces pages s’ouvrent dans l’application Electron. Le lien **Régie vocale** redonne le focus à la fenêtre principale. Les pages Notion publiées s’ouvrent dans le navigateur habituel.
+
 ## Navigateur d’ambiance dans la régie
 
 Relance **RPG-Chronicle.cmd**, puis déplie le bloc **Ambiance** dans la régie de bureau. Le navigateur à un onglet s’ouvre sur YouTube. Tu peux te connecter directement sur le site. Le profil de navigation persiste dans `local/ambiance-browser`. [Navigateurs compatibles avec la connexion Google](https://support.google.com/accounts/answer/7675428?hl=fr)
