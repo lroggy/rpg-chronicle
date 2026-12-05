@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Pagination synchronisée en haut et en bas de la page de relecture.
+
 - Blocs de dialogue repliables dans la relecture, avec accès aux fragments et à leurs corrections.
 
 - Thème Studio partagé par la régie, la relecture, le dialogue horodaté et les comptes-rendus.

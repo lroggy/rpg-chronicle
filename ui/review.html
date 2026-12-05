@@ -74,8 +74,17 @@ li article{margin:6px 0 10px 21px;padding:clamp(10px,2vw,20px);background:var(--
 <small id="selectionCount"></small>
 <label><input id="showDeleted" type="checkbox"> Afficher les répliques supprimées</label>
 </div>
-<nav class="bar" aria-label="Pages des tours de parole"><button id="previous">Précédent</button><span id="page" aria-live="polite"></span><button id="next">Suivant</button></nav>
+<nav id="paginationTop" class="bar" data-pagination aria-label="Pages des tours de parole, en haut" tabindex="-1">
+<button type="button" data-page-step="-1" disabled>Précédent</button>
+<span data-page-label aria-live="polite"></span>
+<button type="button" data-page-step="1" disabled>Suivant</button>
+</nav>
 <ol id="segments"></ol>
+<nav class="bar" data-pagination aria-label="Pages des tours de parole, en bas">
+<button type="button" data-page-step="-1" disabled>Précédent</button>
+<span data-page-label></span>
+<button type="button" data-page-step="1" disabled>Suivant</button>
+</nav>
 </main>
 <script>
 const el=id=>document.getElementById(id);
@@ -243,9 +252,12 @@ function list(){
   editor.hidden=!active;
   if(active&&editor.parentElement!==active.row)active.row.append(editor);
   if(!active&&!el('audio').paused)el('audio').pause();
-  el('page').textContent=visible.length?'Page '+(page+1)+' sur '+Math.ceil(visible.length/pageSize):'Aucune réplique';
-  el('previous').disabled=saving||page===0;
-  el('next').disabled=saving||(page+1)*pageSize>=visible.length;
+  const totalPages=Math.ceil(visible.length/pageSize);
+  for(const nav of document.querySelectorAll('[data-pagination]')){
+    nav.querySelector('[data-page-label]').textContent=totalPages?'Page '+(page+1)+' sur '+totalPages:'Aucune réplique';
+    nav.querySelector('[data-page-step="-1"]').disabled=saving||page===0;
+    nav.querySelector('[data-page-step="1"]').disabled=saving||page+1>=totalPages;
+  }
   bulk();
 }
 function bulk(){
@@ -414,8 +426,17 @@ el('lexicon').onsubmit=async event=>{
   }catch(error){status.textContent=error.message}
   finally{button.disabled=false}
 };
-el('previous').onclick=()=>{page--;list()};
-el('next').onclick=()=>{page++;list()};
+for(const button of document.querySelectorAll('[data-page-step]')){
+  button.onclick=()=>{
+    page+=Number(button.dataset.pageStep);
+    list();
+    const top=el('paginationTop');
+    if(!top.contains(button)){
+      top.focus({preventScroll:true});
+      top.scrollIntoView({block:'start'});
+    }
+  };
+}
 request('/review-data').then(items=>{
   segments=items;
   const parameter=query.get('index');
