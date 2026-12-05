@@ -6,6 +6,13 @@ export const genericProfilePath = fileURLToPath(new URL('../../profiles/generiqu
 
 export const localGenericProfilePath = () => resolve('local', 'campaigns', 'generique', 'voice.json');
 
+type ChronicleOptions = { model?: string; port?: number; voiceFile?: string };
+
+export function chronicleOptions(overrides?: ChronicleOptions) {
+  const defaults = JSON.parse(readFileSync(genericProfilePath, 'utf8')).chronicle as ChronicleOptions;
+  return { ...defaults, ...overrides, port: overrides?.port ?? defaults.port ?? 11434 };
+}
+
 type DiscordBot = { name: string } & (
   { profile: 'nilo' } | { applicationId: string; tokenEnv: string }
 );
@@ -29,6 +36,8 @@ interface VoiceProfile {
   consentMode?: 'discord' | 'oral';
   voiceActivityThresholdDb?: number;
   notion?: unknown;
+  chronicle?: ChronicleOptions;
+  transcription?: { model?: string; device?: string };
 }
 
 function namedBots(value: unknown) {

@@ -108,6 +108,13 @@ export async function sessionSummary(campaign: string, id: string) {
     }
   }
   const files = await readdir(join(root(campaign),id));
+  const transcription = files.includes('transcript.json') ? await (async () => {
+    try {
+      const file = await safeFile(campaign, id, 'transcript.json');
+      const { model, device } = JSON.parse(await readFile(file, 'utf8'));
+      return typeof model === 'string' && model && (device === 'cpu' || device === 'cuda') ? { model, device } : undefined;
+    } catch { return undefined; }
+  })() : undefined;
   for (const name of files) if (/^\d{17,20}\.packets$/.test(name)) members.add(name.split('.')[0]);
   const tracks = [];
   for (const person of members) {
@@ -122,5 +129,6 @@ export async function sessionSummary(campaign: string, id: string) {
     end = Math.max(events.at(-1)?.ms ?? 0, lastPacket ?? 0);
     if (started !== null && lastPacket !== null) recorded += Math.max(0, lastPacket - started);
   }
-  return { id,date,end,recorded,pauses,tracks,status,lastPacket,hasAudio:tracks.some(t=>t.first!==null),hasTranscript:files.includes('transcript.txt') };
+  return { id,date,end,recorded,pauses,tracks,status,lastPacket,transcription,
+    hasAudio:tracks.some(t=>t.first!==null),hasTranscript:files.includes('transcript.txt') };
 }

@@ -6,7 +6,20 @@
 .campaign-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
 #campaignSetup{margin:0 0 10px}
 .studio-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:10px}
-#report{grid-column:1/-1}
+#report,#runtimeMonitor{grid-column:1/-1}
+#runtimeMonitor summary{display:list-item;cursor:pointer}
+.runtime-summary{display:inline-flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
+.runtime-summary span{font-size:.875rem;color:var(--muted)}
+#runtimeActivity[data-active=true]{color:var(--action)}
+.runtime-details{padding-top:10px}
+.runtime-details section{border-top:1px solid var(--line);padding:10px 0}
+.runtime-details section:last-child{padding-bottom:0}
+.runtime-details h3,.runtime-details p{margin:0 0 4px}
+.runtime-details ul{margin:4px 0 0}
+.runtime-details li{display:block;border:0;padding:2px 0;overflow-wrap:anywhere}
+.gpu-reading{padding:5px 0;font-variant-numeric:tabular-nums}
+.gpu-reading meter{width:100%;height:9px;margin:4px 0 1px}
+#reportModel:empty{display:none}
 form{margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:8px}
 .track-detail{text-align:right}.track-detail button{display:block;margin-left:auto;padding:2px 6px;font-size:.8rem}
 #bot{display:block;margin-top:6px}#bot:empty{display:none}
@@ -97,9 +110,18 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <div><small id="participationEmpty"></small><ul id="participationLegend"></ul></div>
 </div>
 </figure></section>
+<details id="runtimeMonitor" class="panel">
+<summary><span class="runtime-summary"><strong>IA locale et GPU</strong><span id="runtimeActivity"></span><span id="runtimeGpuSummary"></span></span></summary>
+<div class="runtime-details">
+<section><h3>Activité de la régie</h3><p id="runtimeStage"></p></section>
+<section><h3>Ollama</h3><p id="runtimeOllamaConfig"></p><ul id="runtimeOllama"></ul></section>
+<section><h3>Transcription · Whisper</h3><p id="runtimeWhisper"></p></section>
+<section><h3>Carte graphique</h3><div id="runtimeGpu"></div></section>
+</div>
+</details>
 <section id="report" class="panel" hidden><h2>Bilan de session</h2>
 <label for="history">Session à consulter</label><select id="history"></select>
-<p id="reportStatus" role="status"></p><p id="duration"></p><ul id="trackReport"></ul><p id="interruptions"></p>
+<p id="reportStatus" role="status"></p><p id="reportModel"></p><p id="duration"></p><ul id="trackReport"></ul><p id="interruptions"></p>
 <div id="transcriptActions" class="report-actions" hidden>
 <a id="reviewTranscript" class="button-link report-link primary" target="_blank" rel="noopener">Relire et corriger<small>Écouter les extraits</small></a>
 <a id="openTranscript" class="button-link report-link" target="_blank" rel="noopener">Texte brut<small>Dialogue horodaté</small></a>
@@ -118,6 +140,7 @@ const palette=Array.from({length:8},(_,i)=>'var(--speaker-'+(i+1)+')');
 const playerColors=new Map();
 let participationSession;
 let pending=false, state={}, serial=0;
+let machine, readingMachine=false;
 async function api(url,method='GET'){const res=await fetch(url,{method});const data=await res.json();if(!res.ok)throw Error(data.error||'Requête impossible');return data}
 function render(){
  const s=state.session,live=s?.phase==='Enregistrement',closed=!s||['Traitement local','Échec du traitement'].includes(s.phase),locked=pending||state.busy;
@@ -188,7 +211,76 @@ function render(){
  for(const row of rows.values())row.remove();
  if(participantEditor&&!participants.some(person=>person.id===participantEditor))closeParticipant();
  renderParticipation(s,live);
+ renderAIActivity();
  updateReport();
+}
+function whisperName(settings){
+ const model=settings.model.replace(/^faster-whisper-/,'');
+ const device=settings.device==='cuda'?'GPU (CUDA)':settings.device==='cpu'?'CPU':'';
+ return 'Whisper '+model+(device?' · '+device:'');
+}
+function renderAIActivity(){
+ const generation=state.generation;
+ const transcription=state.job?.progress||(state.session?.phase==='Traitement local'?state.session.progress:'');
+ const selectedPort=state.models?.ollama.port;
+ const service=machine?.ollama.find(item=>item.port===selectedPort);
+ const activity=el('runtimeActivity');
+ activity.textContent=generation?'Brouillon en cours':transcription?'Traitement de la transcription':
+   service?.available===false?'Ollama indisponible':state.campaign!==undefined?'Au repos':'Régie indisponible';
+ activity.dataset.active=String(Boolean(generation||transcription));
+ el('runtimeStage').textContent=generation||transcription||'Aucun traitement en cours.';
+ const ollama=state.models?.ollama.model;
+ el('runtimeOllamaConfig').textContent=ollama?'Modèle configuré · '+ollama:'Choisis une campagne pour voir son modèle.';
+ const whisper=state.models?.whisper;
+ el('runtimeWhisper').textContent=whisper?whisperName(whisper)+' · modèle configuré':
+   'Choisis une campagne pour voir son modèle.';
+}
+function renderMachine(){
+ const ollama=el('runtimeOllama');
+ ollama.replaceChildren();
+ for(const service of machine?.ollama||[]){
+   const row=document.createElement('li');
+   const models=service.models.map(model=>model.name+(model.vramBytes===null?'':model.vramBytes?
+     ' · '+sizeFormat.format(model.vramBytes/1073741824)+' Gio de VRAM':' · CPU'));
+   row.textContent='Port '+service.port+' · '+(service.available?
+     models.join(' / ')||'Aucun modèle chargé':'Indisponible');
+   ollama.append(row);
+ }
+ if(!ollama.children.length){
+   const row=document.createElement('li');
+   row.textContent=machine?'Aucun service configuré.':'État Ollama indisponible.';
+   ollama.append(row);
+ }
+ const gpu=el('runtimeGpu');
+ gpu.replaceChildren();
+ el('runtimeGpuSummary').textContent=machine?.gpus?.[0]?.load==null?'':'GPU '+machine.gpus[0].load+' %';
+ for(const card of machine?.gpus||[]){
+   const row=document.createElement('div'), label=document.createElement('p'), metrics=document.createElement('small');
+   row.className='gpu-reading';
+   label.textContent=card.name;
+   const memory=card.usedMiB===null||card.totalMiB===null?'VRAM indisponible':
+     sizeFormat.format(card.usedMiB/1024)+' / '+sizeFormat.format(card.totalMiB/1024)+' Gio de VRAM';
+   metrics.textContent=[card.load===null?'Charge indisponible':'Charge '+card.load+' %',memory,
+     card.temperature===null?'':card.temperature+' °C'].filter(Boolean).join(' · ');
+   row.append(label,metrics);
+   if(card.load!==null){
+     const meter=document.createElement('meter');
+     meter.max=100;meter.value=card.load;meter.setAttribute('aria-label','Charge globale de '+card.name);
+     row.append(meter);
+   }
+   gpu.append(row);
+ }
+ if(!gpu.children.length)gpu.textContent='Mesures NVIDIA indisponibles.';
+ renderAIActivity();
+}
+async function refreshMachine(){
+ if(!el('runtimeMonitor').open||document.hidden||readingMachine)return;
+ readingMachine=true;
+ try{machine=await api('/runtime-status')}
+ catch{machine=undefined}
+ finally{readingMachine=false}
+ if(!el('runtimeMonitor').open){machine=undefined;return}
+ renderMachine();
 }
 let historyKey='', version=0, reportData=null, reportError='';
 function elapsed(ms){
@@ -260,6 +352,7 @@ function drawReport(){
    d?(d.hasTranscript?'Transcription prête':d.hasAudio?'Transcription à relancer':'Session sans piste audio'):'Lecture du bilan…');
  const interrupted=d?.status==='interrupted';
  if(interrupted)el('reportStatus').textContent='Session interrompue · '+el('reportStatus').textContent;
+ el('reportModel').textContent=d?.transcription?'Transcription réalisée avec '+whisperName(d.transcription):'';
  el('duration').textContent=d?(interrupted?'Dernier repère connu ':'Session ')+elapsed(d.end)+
    (interrupted?' · Dernier paquet '+(d.lastPacket===null?'absent':elapsed(d.lastPacket)):
    ' · Enregistrement actif '+elapsed(d.recorded)):'';
@@ -431,5 +524,14 @@ setupForm.onsubmit=async event=>{
  finally{pending=false;await refresh()}
 };
 for(const cmd of ['join','start','pause','stop','retry'])el(cmd).onclick=()=>action(cmd,state.campaign);
+el('runtimeMonitor').addEventListener('toggle',()=>{
+ if(el('runtimeMonitor').open)void refreshMachine();
+ else {
+   machine=undefined;
+   el('runtimeGpuSummary').textContent='';
+   renderAIActivity();
+ }
+});
+setInterval(refreshMachine,4000);
 el('reload').onclick=channels;render();refresh();setInterval(refresh,1000);
 </script></body></html>

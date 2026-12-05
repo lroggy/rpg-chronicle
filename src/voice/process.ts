@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { captureState, readJournal } from './journal.js';
 import { writeCorrectedTranscript, writeDialogue } from './dialogue.js';
@@ -21,6 +22,30 @@ export function processInBackground(config: string, session: string, progress?: 
   return run(process.execPath, [cli, recover ? 'recover' : 'process', config, session], progress);
 }
 
+function transcribe(python: string, config: string, id: string) {
+  const args = ['transcription/transcribe.py', config, id];
+  if (!process.send) return run(python, args);
+  return new Promise<void>((ok, fail) => {
+    const child = spawn(python, [...args, '--progress'], {
+      stdio: ['inherit', 'pipe', 'inherit'], windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    });
+    const lines = createInterface({ input: child.stdout });
+    lines.on('line', line => {
+      const progress = /^RPG_WHISPER\t([a-z0-9_-]+)\t(cpu|cuda)\t(\d+)\t(\d+)$/i.exec(line);
+      if (!progress) {
+        process.stdout.write(line + '\n');
+        return;
+      }
+      const [, model, device, track, total] = progress;
+      const mode = device === 'cuda' ? 'GPU (CUDA)' : 'CPU';
+      const stage = Number(track) ? 'Piste ' + track + ' sur ' + total : 'Chargement du modèle';
+      process.send?.('Whisper ' + model.replace(/^faster-whisper-/, '') + ' · ' + mode + ' · ' + stage);
+    });
+    child.once('error', fail);
+    child.once('close', code => code === 0 ? ok() : fail(new Error(`Traitement interrompu (code ${code})`)));
+  });
+}
+
 export async function processSession(config: string, id: string, recover = false) {
   const { campaign } = JSON.parse(readFileSync(config, 'utf8'));
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign) ||
@@ -38,7 +63,7 @@ export async function processSession(config: string, id: string, recover = false
   exportSession(dir);
   process.send?.('Transcription française en cours');
   const python = resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  await run(python, ['transcription/transcribe.py', config, id]);
+  await transcribe(python, config, id);
   process.send?.('Écriture du dialogue');
   writeDialogue(dir);
   writeCorrectedTranscript(campaign, id);

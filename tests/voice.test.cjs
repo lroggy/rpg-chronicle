@@ -588,6 +588,8 @@ test('bilan local : pauses, temps des paquets, piste exclue, transcript et clois
     assert.deepEqual(s.tracks[0],{name:'Aurore',excluded:false,first:150,last:950,truncated:true});
     assert.equal(s.tracks[1].excluded,true);assert.equal(s.tracks[1].first,null);
     assert.equal(s.hasTranscript,true); assert.equal(await transcript('essai',id),'Bonjour');
+    writeFileSync(dir+'/transcript.json',JSON.stringify({model:'faster-whisper-medium',device:'cuda'}));
+    assert.deepEqual((await sessionSummary('essai',id)).transcription,{model:'faster-whisper-medium',device:'cuda'});
     await assert.rejects(transcript('autre',id));await assert.rejects(sessionSummary('essai','../'));
   `,directory()]);
 });
@@ -884,6 +886,42 @@ test('les attributions de personnages restent propres à la campagne et à la r�
       assert.equal((await save({...change,previous:'Gardienne',character:''})).status,200);
       assert.equal(review('essai',id)[1].speaker,'MJ');
     } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
+});
+
+test('la régie distingue les modèles Ollama chargés des instances indisponibles', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import {createServer} from 'node:http';
+    import {mkdirSync,writeFileSync} from 'node:fs';
+    import {dashboard} from './dist/voice/dashboard.js';
+    import {parseNvidiaStatus} from './dist/voice/runtime-status.js';
+    process.chdir(process.argv[1]);
+    assert.deepEqual(parseNvidiaStatus('Carte NVIDIA, 68, 4200, 8151, 65'),[
+      {name:'Carte NVIDIA',load:68,usedMiB:4200,totalMiB:8151,temperature:65},
+    ]);
+    assert.equal(parseNvidiaStatus('Carte NVIDIA, N/A, 0, 8151, N/A')[0].load,null);
+    const ollama=createServer((req,res)=>{
+      assert.equal(req.url,'/api/ps');
+      res.end(JSON.stringify({models:[{name:'qwen-local',size_vram:1024},{name:'distant',remote_host:'cloud'}]}));
+    });
+    const unavailable=createServer((req,res)=>res.writeHead(503).end());
+    for (const service of [ollama,unavailable]) await new Promise(resolve=>service.listen(0,'127.0.0.1',resolve));
+    for (const [campaign,service] of [['generique',ollama],['aurore',unavailable]]) {
+      mkdirSync('local/campaigns/'+campaign,{recursive:true});
+      writeFileSync('local/campaigns/'+campaign+'/voice.json',JSON.stringify({campaign,applicationId:'123',tokenEnv:'TEST',
+       chronicle:{model:'qwen-local',port:service.address().port},transcription:{model:'faster-whisper-medium',device:'cpu'}}));
+    }
+    const {origin,server}=await dashboard(false);
+    try {
+      const state=await(await fetch(origin+'/runtime-status')).json();
+      assert.deepEqual(state.ollama.find(service=>service.port===ollama.address().port).models,[{name:'qwen-local',vramBytes:1024}]);
+      assert.equal(state.ollama.find(service=>service.port===unavailable.address().port).available,false);
+      assert.equal((await fetch(origin+'/action?command=select&campaign=aurore',{method:'POST',headers:{origin}})).status,200);
+      const configured=await(await fetch(origin+'/state')).json();
+      assert.deepEqual(configured.models.whisper,{model:'faster-whisper-medium',device:'cpu'});
+      assert.equal(configured.models.ollama.port,unavailable.address().port);
+    } finally {for(const service of [server,ollama,unavailable]){service.close();service.closeAllConnections()}}
   `,directory()]);
 });
 

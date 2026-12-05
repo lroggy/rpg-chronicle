@@ -143,17 +143,18 @@ def audio_windows(track, seconds=300):
             yield audio, round(start * 1000 / rate)
 
 
-def transcribe_session(directory, model, metadata, lexicon, aliases=None, hotwords=None):
+def transcribe_session(directory, model, metadata, lexicon, aliases=None, hotwords=None, on_track=None):
     correct = name_corrector(lexicon, {} if aliases is None else aliases)
     tracks = sorted(p for p in directory.glob("*.wav") if re.fullmatch(r"[0-9]{17,20}", p.stem))
     sources = {p.stem for p in directory.glob("*.packets")}
     if not tracks or sources - {p.stem for p in tracks}:
         raise ValueError("Exporter toutes les pistes de la session en WAV avant la transcription")
     segments = []
-    for track in tracks:
-        # The exporter can produce a header-only WAV from a torn first packet.
-        if track.stat().st_size == 44:
-            continue
+    # The exporter can produce a header-only WAV from a torn first packet.
+    active_tracks = [track for track in tracks if track.stat().st_size != 44]
+    for index, track in enumerate(active_tracks, 1):
+        if on_track:
+            on_track(index, len(active_tracks))
         for audio, offset in audio_windows(contained(directory, track.name)):
             speech, _ = model.transcribe(
                 audio, language="fr", task="transcribe",
@@ -193,6 +194,7 @@ def main():
     parser.add_argument("config", type=Path)
     parser.add_argument("session")
     parser.add_argument("--device", choices=["cpu", "cuda"])
+    parser.add_argument("--progress", action="store_true")
     args = parser.parse_args()
     config = json.loads(args.config.read_text(encoding="utf-8-sig"))
     campaign = config["campaign"]
@@ -221,10 +223,16 @@ def main():
             os.environ["PATH"] = str(dlls) + os.pathsep + os.environ["PATH"]
     from faster_whisper import WhisperModel
 
+    def report_track(index, total):
+        print(f"RPG_WHISPER\t{name}\t{device}\t{index}\t{total}", flush=True)
+
     precision = "float16" if device == "cuda" else "int8"
+    if args.progress:
+        report_track(0, 0)
     model = WhisperModel(str(local_model), device=device, compute_type=precision, local_files_only=True)
     meta = dict(campaign=campaign, sessionId=args.session, model=name, device=device, computeType=precision)
-    result = transcribe_session(directory, model, meta, lexicon, aliases, hotwords)
+    result = transcribe_session(directory, model, meta, lexicon, aliases, hotwords,
+                                on_track=report_track if args.progress else None)
     print(f"{len(result['segments'])} segments exportés dans {directory / 'transcript.json'}")
 
 

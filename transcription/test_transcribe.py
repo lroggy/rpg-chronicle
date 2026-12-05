@@ -71,10 +71,12 @@ class TranscriptionTest(unittest.TestCase):
 
             model = Mock()
             model.transcribe.side_effect = infer
+            track_progress = Mock()
             for _ in range(2):
-                result = transcribe_session(folder, model, {}, ["Aurore"])
+                result = transcribe_session(folder, model, {}, ["Aurore"], on_track=track_progress)
                 self.assertEqual([s["speakerId"] for s in result["segments"]], speakers[::-1])
                 self.assertEqual([s["endMs"] for s in result["segments"]], [3000, 3000])
+            self.assertEqual([call.args for call in track_progress.call_args_list], [(1, 2), (2, 2)] * 2)
             previous = (folder / "transcript.json").read_bytes()
             model.transcribe.side_effect = [([], None), RuntimeError("interruption")]
             with self.assertRaises(RuntimeError):

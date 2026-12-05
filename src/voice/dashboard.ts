@@ -8,7 +8,7 @@ import { processInBackground } from './process.js';
 import { audioExcerpt, saveAnnotations, saveCharacter, saveCorrection } from './review.js';
 import { correctedTranscriptFile, reviewDialogue, writeCorrectedTranscript } from './dialogue.js';
 import { addCampaignTerm } from './lexicon.js';
-import { discordToken, genericProfilePath, readVoiceConfig } from './config.js';
+import { chronicleOptions, discordToken, genericProfilePath, readVoiceConfig } from './config.js';
 import { saveCampaignSetup } from './setup.js';
 import { saveParticipant } from './participants.js';
 import { chronicle } from './chronicle.js';
@@ -16,6 +16,7 @@ import { notionDestination, publicationStatus, publishNotion } from './notion.js
 import { readReports, saveReport } from './reports.js';
 import { searchCampaignMemory } from './memory.js';
 import { record } from './bot.js';
+import { machineStatus } from './runtime-status.js';
 import type { VoiceControls } from './controls.js';
 
 function campaignProfile(path: string) {
@@ -88,7 +89,17 @@ export async function dashboard(open = true) {
     try {
       const profile = profiles.get(selected);
       if (req.method === 'GET' && url.pathname === '/state') {
-        json({ campaigns: campaigns(), campaign: selected, channel, message, busy: busy || !!job || !!reportJob?.running, job, session: session?.snapshot() });
+        const ollama = profile && chronicleOptions(profile.config.chronicle);
+        json({ campaigns: campaigns(), campaign: selected, channel, message, busy: busy || !!job || !!reportJob?.running,
+          job, session: session?.snapshot(), generation: reportJob?.running ? reportJob.progress : undefined,
+          models: profile ? {
+            ollama: { model: ollama?.model, port: ollama?.port },
+            whisper: { model: profile.config.transcription?.model ?? 'faster-whisper-small', device: profile.config.transcription?.device ?? 'cuda' },
+          } : undefined,
+        });
+      } else if (req.method === 'GET' && url.pathname === '/runtime-status') {
+        const ports = [...profiles.values()].map(({ config }) => chronicleOptions(config.chronicle).port);
+        json(await machineStatus(ports));
       } else if (req.method === 'POST' && ['/campaign-setup','/participant'].includes(url.pathname) && req.headers.origin === origin) {
         const setup = url.pathname === '/campaign-setup';
         if (busy || job || (setup && session) || reportJob?.running) throw new Error('Une session ou un traitement est en cours.');

@@ -62,6 +62,8 @@ $env:OLLAMA_MODELS = (Resolve-Path models/ollama).Path
 & local/runtime/ollama/ollama.exe serve
 ```
 
+Dans la régie, déplier **IA locale et GPU** pour voir les modèles chargés sur les instances Ollama configurées et les mesures globales des cartes NVIDIA. L’activité de la régie indique l’étape de génération ou, pendant la transcription, le modèle Whisper, le périphérique et la piste en cours. Le **Bilan de session** indique le modèle réellement utilisé si la transcription contient cette information. La régie interroge Ollama et NVIDIA toutes les quatre secondes environ pendant que le bloc est ouvert et l’onglet visible.
+
 Pour exclure un enregistrement de lecture externe, déposer chronicle-input.json dans le dossier de la session avec un tableau excludeSpeakers contenant les identifiants de ses pistes. Cette sélection porte uniquement sur la chronique. Le transcript conserve les voix originales.
 
 Le premier passage traite les répliques par lots et associe chaque fait ou incertitude à des numéros de segments. Le second rédige un brouillon à partir des événements classés comme joués. Si le relevé ne contient aucun événement joué, le résultat est une note hors aventure. Le MJ retrouve le texte dans chronicle.md et le relevé avec ses références dans chronicle.json. Relire le classement, les noms et chaque affirmation avant de partager un extrait. Les sources vidéo mêlées au micro d’un joueur demandent une relecture manuelle. La génération est indépendante de la capture et de la transcription.
