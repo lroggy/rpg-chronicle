@@ -73,6 +73,29 @@ test('le temps au-dessus du seuil ignore les paquets silencieux et les sons faib
   `);
 });
 
+test('la relecture garde un tour entier et respecte les changements de voix et de personnage', () => {
+  const { runInNewContext } = require('node:vm');
+  const { URLSearchParams } = require('node:url');
+  const fragment = readFileSync(join(__dirname, '../ui/review.html'), 'utf8')
+    .split('<script>')[1].split('function visibleTurns')[0];
+  const turnsFor = runInNewContext(fragment + '\nturnsFor', {
+    URLSearchParams, location: { search: '' }, document: { getElementById: () => ({}) },
+  });
+  const segments = Array.from({ length: 41 }, (_, index) => ({
+    index, speakerId: 'a', speaker: 'Aurore', startMs: index * 2200,
+    endMs: index * 2200 + 700, text: 'Une phrase.', disposition: 'included',
+  }));
+  segments.push(
+    { ...segments[0], index: 41, speakerId: 'b', disposition: 'deleted' },
+    { ...segments[0], index: 42, disposition: 'excluded' },
+    { ...segments[0], index: 43, speaker: 'Gardienne' },
+    { ...segments[0], index: 44, speakerId: 'b', speaker: 'Gardienne' },
+  );
+  expect(turnsFor(segments, false).map(turn => [turn.id, turn.items.length]))
+    .toEqual([[0, 41], [42, 1], [43, 1], [44, 1]]);
+  expect(turnsFor(segments, true).map(turn => turn.id)).toEqual([0, 41, 42, 43, 44]);
+});
+
 test('le camembert de la régie affiche les parts cumulées et se réinitialise entre les sessions', () => {
   const { runInNewContext } = require('node:vm');
   const fragment = readFileSync(join(__dirname, '../ui/voice.html'), 'utf8')

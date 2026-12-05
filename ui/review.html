@@ -14,11 +14,22 @@ button:not(:disabled){cursor:pointer}.primary{color:white;background:#264b3e}
 article{padding:20px;background:#fffdf7;border:1px solid #ccd1c6;border-radius:10px;margin:20px 0}
 input{margin:4px 0 10px;width:min(360px,100%)}form label{display:block}
 textarea{width:100%;min-height:100px;display:block;margin:6px 0}audio{display:block;width:100%;margin:12px 0}
-ol{list-style:none;padding:0}.line{display:flex;align-items:center;gap:8px;margin:5px 0}
-input[type=checkbox]{width:auto;margin:0}.line button{width:100%;text-align:left;border-left:5px solid var(--speaker)}
-.line button[aria-current=true]{background:#e4ece4;outline:1px solid #264b3e}
-.line small{display:block;color:#46584d}.line[data-disposition=excluded]{opacity:.75}
-li article{margin:8px 0 16px 21px}.danger{color:#8e2022}small{color:#506158}#error{color:#9b2326}
+ol{list-style:none;padding:0}
+.turn{margin:0 0 16px;padding:12px clamp(8px,2vw,16px);border:1px solid #ccd1c6;border-left:5px solid var(--speaker);border-radius:8px;background:#fffdf7}
+.turn-heading{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin:0 4px 6px}
+.turn-heading h2{margin:0;font:650 1.05rem/1.4 system-ui,sans-serif}
+.turn-heading small{font-variant-numeric:tabular-nums}
+.line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:6px;border-top:1px solid #e4e6dc;padding:4px 0}
+input[type=checkbox]{width:auto;margin:0}.line input[type=checkbox]{margin:12px 2px}
+.line button{padding:5px 8px}
+.line .segment-text{width:100%;text-align:left;border-color:transparent;background:transparent;overflow-wrap:anywhere}
+.line .segment-text:not(:disabled):hover{background:#edf1e8}
+.line .segment-text[aria-current=true]{background:#e4ece4;outline:1px solid #264b3e}
+.line small{display:block;color:#46584d;font-variant-numeric:tabular-nums}
+.line[data-disposition=excluded] .segment-text,.line[data-disposition=deleted] .segment-text{color:#506158}
+.line .listen{margin-top:4px;font-size:.875rem}
+li article{margin:6px 0 10px 21px;padding:clamp(10px,2vw,20px)}
+.danger{color:#8e2022}small{color:#506158}#error{color:#9b2326}
 </style>
 </head>
 <body><main>
@@ -63,16 +74,16 @@ li article{margin:8px 0 16px 21px}.danger{color:#8e2022}small{color:#506158}#err
 <small id="selectionCount"></small>
 <label><input id="showDeleted" type="checkbox"> Afficher les répliques supprimées</label>
 </div>
-<nav class="bar" aria-label="Pages des répliques"><button id="previous">Précédent</button><span id="page"></span><button id="next">Suivant</button></nav>
+<nav class="bar" aria-label="Pages des tours de parole"><button id="previous">Précédent</button><span id="page" aria-live="polite"></span><button id="next">Suivant</button></nav>
 <ol id="segments"></ol>
 </main>
 <script>
 const el=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
-const pageSize=35;
+const pageSize=12;
 const editor=el('editor'), editorHome=editor.parentElement;
 let segments=[], page=0, selected, saving=false;
-const checked=new Set(), rows=new Map(), speakerColors=new Map();
+const checked=new Set(), rows=new Map(), turnRows=new Map(), speakerColors=new Map();
 const palette=['#2e6652','#974737','#355e91','#805520','#763f7d','#386679','#67732e'];
 const tagNames={'hors-jeu':'Hors-jeu',rp:'Parole en personnage',action:'Action',mj:'Interaction MJ','règles':'Règles'};
 el('campaign').textContent=query.get('campaign')||'';
@@ -86,54 +97,103 @@ async function request(route,options){
   if(!response.ok)throw Error(result.error||'Action indisponible');
   return result;
 }
+function turnsFor(items,showDeleted){
+  const turns=[];
+  let turn;
+  for(const item of items){
+    if(!turn||turn.speakerId!==item.speakerId||turn.speaker!==item.speaker){
+      turn={id:item.index,speakerId:item.speakerId,speaker:item.speaker,items:[]};
+      turns.push(turn);
+    }
+    if(showDeleted||item.disposition!=='deleted')turn.items.push(item);
+  }
+  return turns.filter(turn=>turn.items.length);
+}
+function visibleTurns(){return turnsFor(segments,el('showDeleted').checked)}
+function showPageOf(item){
+  if(!item)return;
+  const index=visibleTurns().findIndex(turn=>turn.items.includes(item));
+  if(index>=0)page=Math.floor(index/pageSize);
+}
+function segmentRow(item){
+  let entry=rows.get(item.index);
+  if(!entry){
+    const row=document.createElement('li'), line=document.createElement('div'), check=document.createElement('input');
+    const button=document.createElement('button'), listen=document.createElement('button');
+    const stamp=document.createElement('small'), text=document.createElement('span');
+    line.className='line';check.type='checkbox';
+    check.setAttribute('aria-label','Sélectionner la réplique à '+timestamp(item.startMs));
+    check.onchange=()=>{if(check.checked)checked.add(item.index);else checked.delete(item.index);bulk()};
+    button.className='segment-text';button.onclick=()=>select(item);
+    listen.className='listen';listen.textContent='Écouter';
+    listen.setAttribute('aria-label','Écouter la réplique à '+timestamp(item.startMs));
+    listen.onclick=()=>listenTo(item);
+    button.append(stamp,text);line.append(check,button,listen);row.append(line);
+    entry={row,line,check,button,listen,stamp,text};rows.set(item.index,entry);
+  }
+  entry.line.dataset.disposition=item.disposition;
+  entry.stamp.textContent=[timestamp(item.startMs),tagNames[item.tag],item.flag,
+    item.disposition==='deleted'?'Supprimée':item.disposition==='excluded'?'Exclue de la génération':'',
+    item.text!==item.original?'Corrigée':''].filter(Boolean).join(' · ');
+  entry.text.textContent=item.text;
+  entry.button.setAttribute('aria-current',String(item===selected));
+  entry.button.disabled=entry.check.disabled=entry.listen.disabled=saving;
+  entry.check.checked=checked.has(item.index);
+  return entry.row;
+}
+function turnRow(turn){
+  let entry=turnRows.get(turn.id);
+  if(!entry){
+    const row=document.createElement('li'), header=document.createElement('div'), group=document.createElement('ol');
+    const name=document.createElement('h2'), time=document.createElement('small');
+    row.className='turn';header.className='turn-heading';
+    header.append(name,time);row.append(header,group);
+    entry={row,name,time,group};turnRows.set(turn.id,entry);
+  }
+  if(!speakerColors.has(turn.speakerId))speakerColors.set(turn.speakerId,palette[speakerColors.size%palette.length]);
+  entry.row.style.setProperty('--speaker',speakerColors.get(turn.speakerId));
+  entry.name.textContent=turn.speaker;
+  const start=turn.items[0].startMs;
+  const end=turn.items.reduce((time,item)=>Math.max(time,item.endMs),start);
+  const count=turn.items.length;
+  entry.time.textContent=timestamp(start)+' – '+timestamp(end)+' · '+count+(count===1?' segment':' segments');
+  turn.items.forEach((item,index)=>{
+    const row=segmentRow(item);
+    const position=entry.group.children[index];
+    if(position!==row)entry.group.insertBefore(row,position??null);
+  });
+  return entry.row;
+}
 function list(){
-  const visible=visibleSegments();
+  const visible=visibleTurns();
   page=Math.max(0,Math.min(page,Math.ceil(visible.length/pageSize)-1));
-  const shown=visible.slice(page*pageSize,(page+1)*pageSize), shownIds=new Set(shown.map(item=>item.index));
+  const shown=visible.slice(page*pageSize,(page+1)*pageSize);
+  const shownIds=new Set(shown.flatMap(turn=>turn.items.map(item=>item.index)));
   for(const [index,entry] of rows){
     if(shownIds.has(index))continue;
     if(editor.parentElement===entry.row)editorHome.append(editor);
     entry.row.remove();
     rows.delete(index);
   }
-  for(const item of shown){
-    let entry=rows.get(item.index);
-    if(!entry){
-      const row=document.createElement('li'), line=document.createElement('div'), check=document.createElement('input');
-      const button=document.createElement('button'), stamp=document.createElement('small'), text=document.createElement('div');
-      line.className='line';check.type='checkbox';
-      check.setAttribute('aria-label','Sélectionner la réplique '+timestamp(item.startMs));
-      check.onchange=()=>{if(check.checked)checked.add(item.index);else checked.delete(item.index);bulk()};
-      button.onclick=()=>select(segments[item.index]);
-      button.append(stamp,text);line.append(check,button);row.append(line);
-      entry={row,line,check,button,stamp,text};rows.set(item.index,entry);
-    }
-    if(!speakerColors.has(item.speakerId))speakerColors.set(item.speakerId,palette[speakerColors.size%palette.length]);
-    entry.line.style.setProperty('--speaker',speakerColors.get(item.speakerId));
-    entry.line.dataset.disposition=item.disposition;
-    entry.stamp.textContent=[timestamp(item.startMs),item.speaker,tagNames[item.tag],item.flag,
-      item.disposition==='deleted'?'Supprimée':item.disposition==='excluded'?'Exclue de la génération':'',
-      item.text!==item.original?'Corrigée':''].filter(Boolean).join(' · ');
-    entry.text.textContent=item.text;
-    entry.button.setAttribute('aria-current',String(item===selected));
-    entry.button.disabled=entry.check.disabled=saving;
-    entry.check.checked=checked.has(item.index);
-  }
   const container=el('segments');
-  shown.forEach((item,index)=>{
-    const row=rows.get(item.index).row;
+  shown.forEach((turn,index)=>{
+    const row=turnRow(turn);
     if(container.children[index]!==row)container.insertBefore(row,container.children[index]??null);
   });
+  const visibleIds=new Set(shown.map(turn=>turn.id));
+  for(const [id,entry] of turnRows){
+    if(visibleIds.has(id))continue;
+    entry.row.remove();
+    turnRows.delete(id);
+  }
   const active=selected&&rows.get(selected.index);
   editor.hidden=!active;
   if(active&&editor.parentElement!==active.row)active.row.append(editor);
+  if(!active&&!el('audio').paused)el('audio').pause();
   el('page').textContent=visible.length?'Page '+(page+1)+' sur '+Math.ceil(visible.length/pageSize):'Aucune réplique';
   el('previous').disabled=saving||page===0;
   el('next').disabled=saving||(page+1)*pageSize>=visible.length;
   bulk();
-}
-function visibleSegments(){
-  return el('showDeleted').checked?segments:segments.filter(item=>item.disposition!=='deleted');
 }
 function bulk(){
   el('excludeSelection').disabled=el('restoreSelection').disabled=saving||!checked.size||checked.size>300;
@@ -163,6 +223,7 @@ async function annotate(items, changes){
   finally{saving=false;list()}
 }
 function select(item){
+  if(item===selected)return true;
   if(selected&&el('correction').value!==selected.text){
     el('error').textContent='Enregistre ta correction ou rétablis le texte avant de changer de réplique.';
     return;
@@ -192,6 +253,15 @@ function select(item){
   params.set('index',item.index);
   el('audio').src='/review-audio?'+params;
   list();
+  return true;
+}
+async function listenTo(item){
+  if(!select(item))return;
+  el('audioError').textContent='';
+  try{await el('audio').play()}
+  catch(error){
+    if(selected===item&&error.name!=='AbortError')el('audioError').textContent='Extrait audio indisponible pour cette réplique.';
+  }
 }
 el('audio').onerror=()=>{el('audioError').textContent='Extrait audio indisponible pour cette réplique.'};
 el('attribution').onsubmit=async event=>{
@@ -210,6 +280,7 @@ el('attribution').onsubmit=async event=>{
     selected.speaker=result.character||selected.defaultSpeaker;
     field.value=result.character;
     el('selection').textContent=timestamp(selected.startMs)+' · '+selected.speaker;
+    showPageOf(selected);
     status.textContent=result.character?'Personnage enregistré.':'Locuteur par défaut rétabli.';
   }catch(error){el('error').textContent=error.message}
   finally{
@@ -225,7 +296,7 @@ el('selectPage').onclick=()=>{for(const index of rows.keys())checked.add(index);
 el('clearSelection').onclick=()=>{checked.clear();list()};
 el('excludeSelection').onclick=()=>void annotate([...checked].map(index=>segments[index]),{disposition:'excluded'});
 el('restoreSelection').onclick=()=>void annotate([...checked].map(index=>segments[index]),{disposition:'included'});
-el('showDeleted').onchange=()=>{page=0;list()};
+el('showDeleted').onchange=()=>{showPageOf(selected);list()};
 el('reset').onclick=()=>{
   el('correction').value=selected.original;
   el('saved').textContent='Enregistre pour confirmer.';
@@ -284,7 +355,8 @@ request('/review-data').then(items=>{
   const index=parameter===null?-1:Number(parameter);
   if(Number.isInteger(index)&&index>=0&&segments[index]){
     if(segments[index].disposition==='deleted')el('showDeleted').checked=true;
-    page=Math.floor(visibleSegments().indexOf(segments[index])/pageSize);select(segments[index]);
+    showPageOf(segments[index]);select(segments[index]);
+    editor.scrollIntoView({block:'center'});
   }else list();
 }).catch(error=>{el('error').textContent=error.message;list()});
 </script>

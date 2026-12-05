@@ -45,6 +45,7 @@ La publication Notion des deux textes approuvés est implémentée et vérifiée
 - [x] Créer des campagnes et configurer le profil générique depuis la régie après installation. Nilo est l’identité Discord de la session générique.
 - [x] Choisir par nom parmi les bots déclarés dans le profil de chaque campagne pour la prise suivante.
 - [x] Ouvrir l’éditeur sous la réplique et distinguer les pistes par leur couleur.
+- [x] Présenter la relecture par tours de parole et conserver l’édition et l’écoute de chaque segment.
 - [x] Supprimer une réplique avec restauration possible. Exclure une réplique ou une sélection de la génération.
 - [x] Associer les participants en vocal à leurs personnages depuis la régie.
 - [x] Proposer une adresse locale stable, avec port substituable en cas de conflit.

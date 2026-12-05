@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Relecture structurée par tours de parole, avec correction et écoute séparées pour chaque segment.
+
 - Liste de bots nommés et choix du bot par défaut dans chaque profil vocal.
 
 - Design Studio pour la régie vocale, avec capture et pistes côte à côte sur grand écran et bilan en pleine largeur.

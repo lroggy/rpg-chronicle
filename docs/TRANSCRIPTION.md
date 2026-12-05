@@ -74,11 +74,13 @@ La liste **Session à consulter** affiche la date, l’heure et la durée totale
 
 Dans le **Bilan de session**, sélectionne une séance puis clique sur **Supprimer la session** pour effacer définitivement son dossier local après confirmation. Les pistes audio, transcriptions, corrections, comptes-rendus et sauvegardes rangés dans ce dossier sont supprimés ensemble.
 
-Dans la régie, choisir une séance transcrite et cliquer sur **Relire et corriger**. Sélectionner une réplique pour écouter le passage sur la piste du locuteur. Modifier le texte et enregistrer la correction. Le texte d’origine peut être consulté et rétabli. Les corrections restent propres à la séance dans `transcript-corrections.json`. La prochaine génération de chronique les applique directement, y compris lors d’une simple relance de la commande `voice chronicle`. L’export initial du transcript reste disponible depuis le bilan.
+Dans la régie, choisir une séance transcrite et cliquer sur **Relire et corriger**. Chaque bloc correspond à un tour de parole. Il rassemble les segments consécutifs d’un même locuteur et du même personnage, quelle que soit la ponctuation. Une intervention masquée conserve sa place dans l’ordre des tours. La pagination garde chaque tour entier.
+
+Clique sur **Écouter** pour lire un segment sur sa piste, ou sur son texte pour ouvrir l’éditeur sous le segment. Le texte d’origine peut être consulté et rétabli. Les corrections restent propres à la séance dans `transcript-corrections.json`. La prochaine génération de chronique les applique directement, y compris lors d’une simple relance de la commande `voice chronicle`. L’export initial du transcript reste disponible depuis le bilan.
 
 Si une nouvelle transcription change le texte, la position ou les horodatages d’une réplique, la correction précédente ne lui est pas réattribuée automatiquement.
 
-Dans le dialogue lisible, les fragments rapprochés d’un même locuteur sont regroupés quand la ponctuation indique que sa phrase continue. Un changement de voix, une pause marquée ou une ponctuation de fin délimite un nouveau bloc. Le JSON et l’écran de relecture conservent les segments du modèle pour retrouver les extraits précis. Sur les pistes longues, le traitement utilise aussi des fenêtres d’environ cinq minutes. Il cherche un silence près de la limite et peut couper dans la parole si aucun silence n’est trouvé.
+Dans **Texte brut**, le regroupement des fragments rapprochés tient compte de la ponctuation et des écarts entre les horodatages. Le JSON conserve les segments du modèle pour retrouver les extraits précis. Sur les pistes longues, le traitement utilise aussi des fenêtres d’environ cinq minutes. Il cherche un silence près de la limite et peut couper dans la parole si aucun silence n’est trouvé.
 
 ### Afficher les personnages et les PNJ
 
