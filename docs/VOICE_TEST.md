@@ -42,6 +42,8 @@ Replie **Ambiance** ou mets la capture des voix en pause pour vérifier que la d
 
 Le bot encode la musique en Opus stéréo à 48 kHz, avec un débit cible de 128 kbit/s. Pour comparer le rendu, écoute le même passage dans le navigateur intégré puis dans Discord, à niveau comparable. [Plage de débits recommandée pour la musique stéréo](https://www.rfc-editor.org/rfc/rfc7587.html#section-3.1.1)
 
+Le curseur **Volume d’ambiance** s’applique au son de YouTube avant sa diffusion. Il sert aussi bien pendant l’écoute locale que pendant le partage Discord. La régie mémorise le dernier réglage.
+
 ## Écouter et valider
 
 Le terminal affiche le dossier de session. Après la prise, exporter en remplaçant le chemin ci-dessous par celui affiché.

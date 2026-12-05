@@ -526,6 +526,7 @@ test('le navigateur suit les dimensions du bloc Ambiance et se masque au repli',
     ResizeObserver: class { observe() {} },
     window: {
       ambianceDesktop: { onAddress() {}, position: (bounds) => positions.push(bounds) },
+      localStorage: { getItem: () => null },
       requestAnimationFrame: (cb) => frames.push(cb), addEventListener() {},
     },
   });

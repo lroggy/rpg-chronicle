@@ -2,8 +2,39 @@ const { EventEmitter } = require('node:events');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { URL } = require('node:url');
-const { runInNewContext } = require('node:vm');
+const { createContext, runInContext, runInNewContext } = require('node:vm');
 const { expect, test } = require('@jest/globals');
+const { applyMediaVolume } = require('../desktop/media-volume.cjs');
+
+test('le volume d’Ambiance s’applique aux médias YouTube actuels et suivants', () => {
+  class HTMLMediaElement { volume = 1; }
+  const first = new HTMLMediaElement();
+  const next = new HTMLMediaElement();
+  const listeners = new Map();
+  const renderer = createContext({
+    HTMLMediaElement, location: { protocol: 'https:', hostname: 'www.youtube.com' },
+    document: {
+      addEventListener(event, listener) { listeners.set(event, listener); },
+      querySelectorAll: () => [first],
+    },
+  });
+  const contents = {
+    isDestroyed: () => false,
+    getURL: () => 'https://www.youtube.com/watch?v=fixture',
+    async executeJavaScriptInIsolatedWorld(world, scripts) {
+      expect(world).toBe(1001);
+      runInContext(scripts[0].code, renderer);
+    },
+  };
+  applyMediaVolume(contents, 35);
+  expect(first.volume).toBe(0.35);
+  applyMediaVolume(contents, 0);
+  expect(first.volume).toBe(0);
+  listeners.get('play')({ target: next });
+  expect(next.volume).toBe(0);
+  applyMediaVolume({ ...contents, getURL: () => 'https://accounts.google.com/' }, 80);
+  expect(first.volume).toBe(0);
+});
 
 test('les pages de séance et leurs liens internes restent dans Electron', () => {
   const views = [], external = [];

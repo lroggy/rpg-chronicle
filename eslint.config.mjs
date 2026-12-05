@@ -32,4 +32,8 @@ export default defineConfig([
       __dirname: 'readonly', process: 'readonly', URL: 'readonly', setImmediate: 'readonly',
     } },
   },
+  {
+    files: ['desktop/media-volume.cjs'],
+    languageOptions: { globals: { document: 'readonly', HTMLMediaElement: 'readonly', location: 'readonly' } },
+  },
 ]);

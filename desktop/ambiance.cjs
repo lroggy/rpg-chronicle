@@ -2,6 +2,7 @@ const { app, BaseWindow, Menu, session, View, WebContentsView, ipcMain } = requi
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { workspacePages } = require('./workspace-pages.cjs');
+const { applyMediaVolume } = require('./media-volume.cjs');
 
 const homepage = 'https://www.youtube.com/';
 const origin = new URL(app.commandLine.getSwitchValue('ambiance-origin'));
@@ -99,6 +100,14 @@ else {
     site.on('did-navigate', announceAddress);
     site.on('did-navigate-in-page', announceAddress);
     control.on('did-finish-load', announceAddress);
+    let ambianceVolume = null;
+    site.on('dom-ready', () => applyMediaVolume(site, ambianceVolume));
+    ipcMain.on('ambiance:volume', (event, percent) => {
+      if (event.sender !== control || !isDashboardFrame(event.senderFrame) ||
+          !Number.isInteger(percent) || percent < 0 || percent > 100) return;
+      ambianceVolume = percent;
+      applyMediaVolume(site, ambianceVolume);
+    });
     ipcMain.handle('ambiance:navigate', async (event, url) => {
       if (event.sender !== control || !isDashboardFrame(event.senderFrame)) {
         throw new Error('Navigation non autorisée.');

@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Curseur de volume d’Ambiance pour l’écoute YouTube locale et la diffusion Discord.
+
 - Encodage Opus de la musique Discord à 128 kbit/s en stéréo, avec désactivation demandée des traitements vocaux sur la capture d’onglet.
 
 - Édition de la bibliothèque musicale depuis Ambiance avec ajout, modification et suppression.

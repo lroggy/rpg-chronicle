@@ -10,6 +10,10 @@
 #runtimeMonitor summary,#ambiance summary{display:list-item;cursor:pointer}
 #ambiance form{margin:0;padding:0;border:0}
 #ambianceControls{padding-top:10px}
+#ambianceVolumeControl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+#ambianceVolumeControl label{margin:0;font-size:.88rem}
+#ambianceVolume{width:clamp(110px,18vw,180px);margin:0;padding:0;border:0;background:transparent;accent-color:var(--action)}
+#ambianceVolumeValue{min-width:3.1em;text-align:right;font-size:.88rem;font-variant-numeric:tabular-nums}
 #desktopAddress{flex:1 1 18rem;min-width:0}
 .ambiance-layout{--browser-height:clamp(440px,65vh,680px);display:grid;grid-template-columns:clamp(210px,26%,290px) minmax(0,1fr);gap:10px;margin-top:10px}
 #ambianceViewport{min-width:0;height:var(--browser-height);background:var(--line)}
@@ -146,6 +150,11 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <div class="bar">
 <button id="broadcastStart" class="primary" type="button" disabled>Diffuser cet onglet sur Discord</button>
 <button id="broadcastStop" type="button" hidden>Arrêter la diffusion</button>
+<div id="ambianceVolumeControl">
+<label for="ambianceVolume">Volume d’ambiance</label>
+<input id="ambianceVolume" type="range" min="0" max="100" step="1" value="100">
+<output id="ambianceVolumeValue" for="ambianceVolume">100 %</output>
+</div>
 </div>
 <p id="broadcastError" role="alert"></p>
 <p id="desktopError" role="alert"></p>

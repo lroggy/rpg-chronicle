@@ -222,6 +222,16 @@ function installMusicLibrary() {
 
 if (desktop) {
   document.getElementById('ambianceControls').hidden = false;
+  const volume = document.getElementById('ambianceVolume');
+  const volumeValue = document.getElementById('ambianceVolumeValue');
+  const volumeKey = 'rpg.ambiance.volume';
+  const setVolume = () => {
+    volumeValue.textContent = volume.value + ' %';
+    desktop.setVolume(Number(volume.value));
+  };
+  const storedVolume = window.localStorage.getItem(volumeKey);
+  if (storedVolume !== null) { volume.value = storedVolume; setVolume(); }
+  volume.oninput = () => { setVolume(); window.localStorage.setItem(volumeKey, volume.value); };
   installMusicLibrary();
   let pending = false;
   function reposition() {
