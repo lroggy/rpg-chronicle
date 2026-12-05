@@ -475,7 +475,9 @@ test('Ambiance demande une capture sans écoute locale et libère l’onglet à 
     window: { addEventListener() {}, AudioWorkletNode: true, ambianceDesktop: {} },
     setInterval() {},
     navigator: { mediaDevices: { async getDisplayMedia(options) {
-      expect(options.audio).toEqual({ suppressLocalAudioPlayback: true });
+      expect(options.audio).toEqual({
+        suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+      });
       return { getVideoTracks: () => [video], getAudioTracks: () => hasAudio ? [audio] : [],
         getTracks: () => hasAudio ? [video, audio] : [video] };
     } } },
@@ -625,10 +627,12 @@ test('Ambiance enregistre l’arborescence de la campagne active et protège les
   `,directory()]);
 });
 
-test('Ambiance encode le PCM en paquets Opus et isole les anciens partages', () => {
+test('Ambiance encode la musique en Opus stéréo à débit renforcé et isole les anciens partages', () => {
   run(['--input-type=module', '-e', `
     import { ambiance } from './dist/voice/ambiance.js';
     import { once } from 'node:events';
+    import { Readable } from 'node:stream';
+    import { createAudioResource, StreamType } from '@discordjs/voice';
     import assert from 'node:assert/strict';
     let player;
     let unsubscriptions = 0;
@@ -641,20 +645,31 @@ test('Ambiance encode le PCM en paquets Opus et isole les anciens partages', () 
     assert.throws(() => output.start(), /déjà en cours/);
     assert.throws(() => output.append(old, Buffer.from('bloc incomplet')), /Bloc audio invalide/);
     output.stop(old);
+    const block = Buffer.alloc(19200);
+    for (let sample = 0; sample < 4800; sample++) {
+      const phase = sample * 2 * Math.PI / 48000;
+      block.writeInt16LE(Math.round(10000 * Math.sin(440 * phase)), sample * 4);
+      block.writeInt16LE(Math.round(10000 * Math.sin(660 * phase)), sample * 4 + 2);
+    }
+    const reference = createAudioResource(Readable.from([block]), { inputType: StreamType.Raw });
+    let referenceBytes = 0;
+    for await (const packet of reference.playStream) referenceBytes += packet.length;
     const id = output.start();
     output.stop(old);
     assert.throws(() => output.append(old, Buffer.from('ancien flux')), /pris fin/);
-    const block = Buffer.alloc(19200);
-    for (let offset = 0; offset < block.length; offset += 2) {
-      block.writeInt16LE(Math.round(10000 * Math.sin(offset * 0.05)), offset);
-    }
     const playing = once(player, 'playing', { signal: AbortSignal.timeout(1000) });
     output.append(id, block);
     try {
       await playing;
       assert.equal(player.state.status, 'playing');
       assert.equal(player.state.resource.playStream.readableLength, 5);
-      assert.ok(player.state.resource.playStream.read().length > 3);
+      let actualBytes = 0;
+      for (let i = 0; i < 5; i++) {
+        const packet = player.state.resource.playStream.read();
+        assert.ok(packet[0] & 4);
+        actualBytes += packet.length;
+      }
+      assert.ok(actualBytes > referenceBytes);
     } finally { output.stop(id); }
     assert.equal(player.state.status, 'idle');
     assert.equal(unsubscriptions, 2);

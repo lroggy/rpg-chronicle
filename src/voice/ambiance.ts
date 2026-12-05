@@ -8,6 +8,7 @@ import {
 const chunkBytes = 4800 * 2 * 2;
 const maxBuffered = 192 * 1024;
 const silenceTimeout = 5000;
+const musicBitrate = 128_000;
 
 export async function ambianceChunk(request: IncomingMessage): Promise<Buffer | undefined> {
   const length = Number(request.headers['content-length']);
@@ -50,7 +51,9 @@ export function ambiance(connection: Pick<VoiceConnection, 'subscribe'>, onChang
       try {
         subscription = connection.subscribe(player);
         if (!subscription) throw new Error('La connexion vocale ne permet pas la diffusion.');
-        player.play(createAudioResource(input, { inputType: StreamType.Raw }));
+        const resource = createAudioResource(input, { inputType: StreamType.Raw });
+        resource.encoder?.setBitrate(musicBitrate);
+        player.play(resource);
         onChange();
         return id;
       } catch (error) {

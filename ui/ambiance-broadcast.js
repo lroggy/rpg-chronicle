@@ -69,7 +69,8 @@ startButton.onclick = async () => {
   render();
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
-      video: true, audio: { suppressLocalAudioPlayback: true },
+      video: true,
+      audio: { suppressLocalAudioPlayback: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
     const [video] = stream.getVideoTracks();
     const [audio] = stream.getAudioTracks();

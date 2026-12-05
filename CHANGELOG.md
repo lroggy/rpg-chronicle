@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Encodage Opus de la musique Discord à 128 kbit/s en stéréo, avec désactivation demandée des traitements vocaux sur la capture d’onglet.
+
 - Édition de la bibliothèque musicale depuis Ambiance avec ajout, modification et suppression.
 
 - Bibliothèque musicale par campagne dans Ambiance, avec dossiers repliables et ouverture des liens YouTube dans le lecteur intégré.
