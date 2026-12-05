@@ -18,6 +18,7 @@ import { searchCampaignMemory } from './memory.js';
 import { record } from './bot.js';
 import { machineStatus } from './runtime-status.js';
 import { youtubeAccount } from './youtube.js';
+import { ambianceChunk } from './ambiance.js';
 import type { VoiceControls } from './controls.js';
 
 function campaignProfile(path: string) {
@@ -59,9 +60,11 @@ export async function dashboard(open = true) {
   let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
   const pages = new Map([
     ['/', 'voice.html'], ['/review', 'review.html'], ['/reports', 'reports.html'], ['/transcript-view', 'transcript.html'],
-    ['/memory', 'memory.html'], ['/ambiance', 'ambiance.html'],
+    ['/memory', 'memory.html'],
   ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
+  const ambianceScripts = new Map(['ambiance.js', 'ambiance-worklet.js'].map(name =>
+    ['/' + name, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const youtube = youtubeAccount();
   const publishing = new Set<string>();
   let reportJob: { campaign: string; id: string; progress: string; running: boolean } | undefined;
@@ -79,7 +82,11 @@ export async function dashboard(open = true) {
     const url = new URL(req.url ?? '/', origin);
     if (req.method === 'GET' && url.pathname === '/youtube/oauth/callback') {
       const result = await youtube.complete(url.searchParams, origin + '/youtube/oauth/callback');
-      res.writeHead(303, { Location: '/ambiance?youtube=' + result, 'Referrer-Policy': 'no-referrer' }).end();
+      res.writeHead(303, { Location: '/?youtube=' + result + '#ambiance', 'Referrer-Policy': 'no-referrer' }).end();
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/ambiance') {
+      res.writeHead(302, { Location: '/#ambiance' }).end();
       return;
     }
     const page = pages.get(url.pathname);
@@ -89,6 +96,11 @@ export async function dashboard(open = true) {
     }
     if (req.method === 'GET' && url.pathname === '/studio.css') {
       res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' }).end(studio);
+      return;
+    }
+    const ambianceScript = ambianceScripts.get(url.pathname);
+    if (req.method === 'GET' && ambianceScript) {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(ambianceScript);
       return;
     }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -111,6 +123,24 @@ export async function dashboard(open = true) {
       } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/youtube/disconnect') {
         youtube.disconnect();
         json(youtube.status());
+      } else if (req.method === 'GET' && url.pathname === '/ambiance/status') {
+        json(session?.ambiance.status() ?? null);
+      } else if (req.method === 'POST' && req.headers.origin === origin && url.pathname === '/ambiance/start') {
+        const voice = session?.ambiance;
+        if (!voice || voice.status().session !== url.searchParams.get('session')) throw new Error('Le salon actif a changé. Réessaie.');
+        json({ id: voice.start() });
+      } else if (req.method === 'POST' && req.headers.origin === origin &&
+          (url.pathname === '/ambiance/chunk' || url.pathname === '/ambiance/stop')) {
+        const id = url.searchParams.get('id');
+        if (!id || !/^[0-9a-f-]{36}$/.test(id)) throw new Error('Identifiant de diffusion invalide.');
+        if (url.pathname === '/ambiance/stop') session?.ambiance.stop(id);
+        else {
+          const voice = session?.ambiance;
+          const chunk = await ambianceChunk(req);
+          if (!chunk || !voice || voice !== session?.ambiance) throw new Error('Le flux audio est indisponible.');
+          voice.append(id, chunk);
+        }
+        res.writeHead(204).end();
       } else if (req.method === 'GET' && url.pathname === '/runtime-status') {
         const ports = [...profiles.values()].map(({ config }) => chronicleOptions(config.chronicle).port);
         json(await machineStatus(ports));

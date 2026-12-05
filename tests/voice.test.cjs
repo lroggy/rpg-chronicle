@@ -314,7 +314,9 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     const id = '10000000000000001', bot = '10000000000000002';
     const newcomer='10000000000000003';
     const messages = [];
-    const guild = {id, available:true, members:{me:{voice:{channelId:null}}}, voiceStates:{cache:new discord.Collection([[id,{id,channelId:id}]])}};
+    const guild = {id, available:true, members:{me:{voice:{channelId:null},
+      permissionsIn:()=>({has: permission => permission === discord.PermissionFlagsBits.Speak})}},
+      voiceStates:{cache:new discord.Collection([[id,{id,channelId:id}]])}};
     const channel = {id,guildId:id,guild,type:discord.ChannelType.GuildVoice,
       send: async m => {messages.push(m);return {edit:async update=>messages.push(update)}}};
     let client;
@@ -326,14 +328,17 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
       destroy(){this.closed=true}
     }
     const ears=[];
+    const mutes=[];
+    const flags=options=>{ears.push(options.selfDeaf);mutes.push(options.selfMute)};
     const conn = Object.assign(new EventEmitter(), {state:{status:'ready'},voicePrivacyCode:'fixture',receiver:{subscriptions:new Map(),subscribe(user){
       const stream=Object.assign(new EventEmitter(),{destroy:()=>this.subscriptions.delete(user)});
       this.subscriptions.set(user,stream);return stream;
     }},
-      rejoin(options){ears.push(options.selfDeaf);return true},
+      subscribe(){return {unsubscribe(){}}},
+      rejoin(options){flags(options);return true},
       destroy(){this.state.status='destroyed'}});
-    mock.module('discord.js',{namedExports:{Client,ActivityType:discord.ActivityType,ActionRowBuilder:discord.ActionRowBuilder,ButtonBuilder:discord.ButtonBuilder,ButtonStyle:discord.ButtonStyle,ChannelType:discord.ChannelType,Events:discord.Events,GatewayIntentBits:discord.GatewayIntentBits,UserSelectMenuBuilder:discord.UserSelectMenuBuilder}});
-    mock.module('@discordjs/voice',{namedExports:{VoiceConnectionStatus:voice.VoiceConnectionStatus,joinVoiceChannel:options=>{ears.push(options.selfDeaf);return conn}}});
+    mock.module('discord.js',{namedExports:{Client,ActivityType:discord.ActivityType,ActionRowBuilder:discord.ActionRowBuilder,ButtonBuilder:discord.ButtonBuilder,ButtonStyle:discord.ButtonStyle,ChannelType:discord.ChannelType,Events:discord.Events,GatewayIntentBits:discord.GatewayIntentBits,PermissionFlagsBits:discord.PermissionFlagsBits,UserSelectMenuBuilder:discord.UserSelectMenuBuilder}});
+    mock.module('@discordjs/voice',{namedExports:{...voice,joinVoiceChannel:options=>{flags(options);return conn}}});
     let jobs=0, rejectJob;
     mock.module('./dist/voice/process.js',{namedExports:{processInBackground:async()=>{
       jobs++;assert.equal(conn.state.status,'destroyed');
@@ -345,6 +350,10 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     fs.writeFileSync('config.json',JSON.stringify({campaign:'essai',applicationId:bot,guildId:id,channelId:id,operatorId:id,consentMode:'oral',excludedParticipantIds:[newcomer],tokenEnv:'RPG_DISCORD_TOKEN_TEST'}));
     const controls=await record('config.json');
     guild.members.me.voice.channelId=id;
+    const broadcast=controls.ambiance.start();
+    assert.equal(controls.snapshot().phase,'En pause');
+    assert.deepEqual(ears,[true,true]);
+    assert.deepEqual(mutes,[true,false]);
     const session=fs.readdirSync('data/essai')[0];
     fs.writeFileSync(path.join('data/essai',session,id+'.packets'),'fixture');
     const handler=client.listeners(discord.Events.InteractionCreate)[0];
@@ -352,6 +361,7 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
       customId:session+':'+action,user:{id:user},reply:async()=>{},deferReply:async()=>{},editReply:async()=>{}});
     await controls.action('start');
     assert.equal(controls.snapshot().phase,'Enregistrement');
+    assert.equal(mutes.at(-1),false);
     assert.ok(messages.some(m=>m.content?.includes('ENREGISTREMENT EN COURS')));
     const outside={id:newcomer,guild,channelId:null}, inside={...outside,channelId:id};
     guild.voiceStates.cache.set(newcomer,inside);
@@ -373,7 +383,10 @@ test('Terminer ferme la capture, évite un doublon et permet au responsable de r
     await controls.action('start');
     await click('no');
     assert.equal(controls.snapshot().phase,'En pause');
-    assert.deepEqual(ears,[true,false,true,false,true]);
+    assert.deepEqual(ears,[true,true,false,true,false,true]);
+    controls.ambiance.stop(broadcast);
+    assert.equal(mutes.at(-1),true);
+    assert.equal(ears.at(-1),true);
     const first=click('stop');
     await new Promise(resolve=>setImmediate(resolve));
     await click('stop');
@@ -434,8 +447,7 @@ test('régie locale : accueil hors vocal, origine des commandes et périmètre d
 test('Ambiance ouvre et ferme uniquement le lecteur officiel pour les URL vidéo YouTube', () => {
   const { runInNewContext } = require('node:vm');
   const { URL } = require('node:url');
-  const html = readFileSync(join(__dirname, '../ui/ambiance.html'), 'utf8');
-  const script = html.split('<script>')[1].split('async function api')[0];
+  const script = readFileSync(join(__dirname, '../ui/ambiance.js'), 'utf8').split('async function api')[0];
   const elements = new Map();
   const el = (id) => {
     if (!elements.has(id)) elements.set(id, { hidden: true, removeAttribute(key) { delete this[key]; } });
@@ -455,8 +467,8 @@ test('Ambiance ouvre et ferme uniquement le lecteur officiel pour les URL vidéo
     submit(url);
     expect(el('player').src).toBe('https://www.youtube.com/embed/' + id + '?autoplay=1');
     expect(el('player').hidden).toBe(false);
-    expect(el('stop').hidden).toBe(false);
-    el('stop').onclick();
+    expect(el('stopVideo').hidden).toBe(false);
+    el('stopVideo').onclick();
     expect(el('player').src).toBeUndefined();
     expect(el('player').hidden).toBe(true);
   }
@@ -465,6 +477,43 @@ test('Ambiance ouvre et ferme uniquement le lecteur officiel pour les URL vidéo
     expect(el('player').src).toBeUndefined();
     expect(el('videoError').textContent).toMatch(/YouTube/);
   }
+});
+
+test('Ambiance encode le PCM en paquets Opus et isole les anciens partages', () => {
+  run(['--input-type=module', '-e', `
+    import { ambiance } from './dist/voice/ambiance.js';
+    import { once } from 'node:events';
+    import assert from 'node:assert/strict';
+    let player;
+    let unsubscriptions = 0;
+    const active = [];
+    const output = ambiance({ subscribe(value) {
+      player = value;
+      return { unsubscribe() { unsubscriptions++; } };
+    }}, () => active.push(output.active));
+    const old = output.start();
+    assert.throws(() => output.start(), /déjà en cours/);
+    assert.throws(() => output.append(old, Buffer.from('bloc incomplet')), /Bloc audio invalide/);
+    output.stop(old);
+    const id = output.start();
+    output.stop(old);
+    assert.throws(() => output.append(old, Buffer.from('ancien flux')), /pris fin/);
+    const block = Buffer.alloc(19200);
+    for (let offset = 0; offset < block.length; offset += 2) {
+      block.writeInt16LE(Math.round(10000 * Math.sin(offset * 0.05)), offset);
+    }
+    const playing = once(player, 'playing', { signal: AbortSignal.timeout(1000) });
+    output.append(id, block);
+    try {
+      await playing;
+      assert.equal(player.state.status, 'playing');
+      assert.equal(player.state.resource.playStream.readableLength, 5);
+      assert.ok(player.state.resource.playStream.read().length > 3);
+    } finally { output.stop(id); }
+    assert.equal(player.state.status, 'idle');
+    assert.equal(unsubscriptions, 2);
+    assert.deepEqual(active, [true, false, true, false]);
+  `]);
 });
 
 test('Ambiance autorise une chaîne Google en lecture seule et refuse de rejouer le callback', () => {
@@ -494,7 +543,12 @@ test('Ambiance autorise une chaîne Google en lecture seule et refuse de rejouer
       const callback = state => fetch(origin + '/youtube/oauth/callback?' +
         new URLSearchParams({ state, code: 'one-time-code' }), { redirect: 'manual' });
       const status = async () => (await get('/youtube/account')).json();
-      assert.match(await (await get('/ambiance')).text(), /Lire sur ce PC/);
+      assert.match(await (await get('/')).text(), /Lire sur ce PC/);
+      assert.match(await (await get('/ambiance.js')).text(), /getDisplayMedia/);
+      assert.match(await (await get('/ambiance-worklet.js')).text(), /registerProcessor/);
+      assert.equal(await (await get('/ambiance/status')).json(), null);
+      assert.equal((await post('/ambiance/start', 'http://example.test')).status, 404);
+      assert.equal((await post('/ambiance/start')).status, 409);
       assert.equal((await post('/youtube/authorize', 'http://example.test')).status, 404);
       assert.deepEqual(await status(), { configured: true, account: null });
       const auth = new URL((await (await post('/youtube/authorize')).json()).url);
@@ -502,13 +556,13 @@ test('Ambiance autorise une chaîne Google en lecture seule et refuse de rejouer
       assert.equal(auth.searchParams.get('redirect_uri'), origin + '/youtube/oauth/callback');
       assert.equal(auth.searchParams.get('scope'), 'https://www.googleapis.com/auth/youtube.readonly');
       assert.equal(auth.searchParams.has('client_secret'), false);
-      assert.equal((await callback('other-state')).headers.get('location'), '/ambiance?youtube=expired');
+      assert.equal((await callback('other-state')).headers.get('location'), '/?youtube=expired#ambiance');
       const result = await callback(auth.searchParams.get('state'));
       assert.equal(result.status, 303);
-      assert.equal(result.headers.get('location'), '/ambiance?youtube=connected');
+      assert.equal(result.headers.get('location'), '/?youtube=connected#ambiance');
       assert.equal(result.headers.get('referrer-policy'), 'no-referrer');
       assert.deepEqual(await status(), { configured: true, account: { channel: 'Chaîne fictive' } });
-      assert.equal((await callback(auth.searchParams.get('state'))).headers.get('location'), '/ambiance?youtube=expired');
+      assert.equal((await callback(auth.searchParams.get('state'))).headers.get('location'), '/?youtube=expired#ambiance');
       await post('/youtube/disconnect');
       assert.deepEqual(await status(), { configured: true, account: null });
     } finally { server.close(); server.closeAllConnections(); }

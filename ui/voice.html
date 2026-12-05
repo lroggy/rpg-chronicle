@@ -6,6 +6,13 @@
 .campaign-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
 #campaignSetup{margin:0 0 10px}
 .studio-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:10px}
+.live-controls{display:grid;min-width:0;gap:10px}
+#ambiance form{margin:0;padding:0;border:0}
+#videoUrl{flex:1 1 16rem;min-width:0}
+#player:not([hidden]){display:block;width:100%;aspect-ratio:16/9;min-height:200px;border:0;margin:12px 0 8px}
+#ambiance details{margin-top:12px}
+#ambiance p:empty{display:none}
+#accountStatus{margin:8px 0}
 #report,#runtimeMonitor{grid-column:1/-1}
 #runtimeMonitor summary{display:list-item;cursor:pointer}
 .runtime-summary{display:inline-flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
@@ -57,7 +64,7 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <button id="newCampaign">Créer une campagne</button>
 <button id="setupGeneric" hidden>Configurer Nilo</button>
 <a id="openMemory" class="button-link" hidden>Mémoire de campagne</a>
-<a class="button-link" href="/ambiance" target="_blank" rel="noopener">Ambiance</a>
+<a class="button-link" href="#ambiance">Ambiance</a>
 </div>
 </header>
 <form id="campaignSetup" class="panel" hidden>
@@ -87,6 +94,7 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <p id="sessionNotice" role="status"></p>
 <p id="error" role="alert"></p>
 <div class="studio-grid">
+<div class="live-controls">
 <section class="panel" aria-labelledby="captureTitle">
 <h2 id="captureTitle">Capture vocale</h2>
 <label for="channel">Salon vocal</label><div class="bar"><select id="channel"></select><button id="join">Rejoindre</button><button id="reload" title="Actualiser les salons">Actualiser</button></div>
@@ -95,6 +103,40 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <time id="clock" title="Durée enregistrée">00:00</time>
 <div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
 <small id="hint"></small></section>
+<section id="ambiance" class="panel" aria-labelledby="ambianceTitle">
+<h2 id="ambianceTitle">Ambiance</h2>
+<form id="videoForm">
+  <label for="videoUrl">URL de la vidéo YouTube</label>
+  <div class="bar"><input id="videoUrl" type="url" required maxlength="2000" placeholder="https://www.youtube.com/watch?v=…">
+  <button class="primary" type="submit">Lire sur ce PC</button>
+  <button id="stopVideo" type="button" hidden>Arrêter la vidéo</button></div>
+</form>
+<p id="videoError" role="alert"></p>
+<iframe id="player" title="Lecteur vidéo YouTube" referrerpolicy="strict-origin-when-cross-origin"
+  allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen hidden></iframe>
+<a id="openYouTube" href="https://www.youtube.com/" target="_blank" rel="noopener" hidden>Ouvrir cette vidéo sur YouTube</a>
+<details id="broadcastDetails" open>
+<summary><strong>Diffusion Discord</strong></summary>
+<p id="broadcastStatus" role="status">Recherche du salon vocal…</p>
+<p id="broadcastError" role="alert"></p>
+<div class="bar">
+<button id="broadcastStart" type="button" disabled>Diffuser un onglet sur Discord</button>
+<button id="broadcastStop" type="button" hidden>Arrêter la diffusion</button>
+</div>
+<small>Dans Chrome ou Edge, choisis l’onglet à diffuser et coche le partage de son audio.</small>
+</details>
+<details id="youtubeAccount">
+<summary><strong>Compte YouTube</strong></summary>
+<p id="accountStatus" role="status">Vérification de la configuration…</p>
+<p id="accountError" role="alert"></p>
+<div class="bar">
+<button id="connect" type="button" hidden>Autoriser avec Google</button>
+<button id="disconnect" type="button" hidden>Déconnecter de la régie</button>
+<a href="https://www.youtube.com/" target="_blank" rel="noopener">Ouvrir mon compte sur YouTube</a>
+</div>
+</details>
+</section>
+</div>
 <section class="panel"><h2>Pistes à enregistrer</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small>
 <form id="participantForm" hidden>
 <h3 id="participantName"></h3>
@@ -535,4 +577,4 @@ el('runtimeMonitor').addEventListener('toggle',()=>{
 });
 setInterval(refreshMachine,4000);
 el('reload').onclick=channels;render();refresh();setInterval(refresh,1000);
-</script></body></html>
+</script><script type="module" src="/ambiance.js"></script></body></html>

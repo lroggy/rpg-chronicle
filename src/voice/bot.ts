@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ActivityType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, UserSelectMenuBuilder } from 'discord.js';
+import { ActivityType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, PermissionFlagsBits, UserSelectMenuBuilder } from 'discord.js';
 import { joinVoiceChannel, VoiceConnectionStatus as Status } from '@discordjs/voice';
 import type { VoiceControls } from './controls.js';
 import { discordToken, readVoiceConfig } from './config.js';
@@ -9,6 +9,7 @@ import { Session } from './session.js';
 import { processInBackground } from './process.js';
 import { campaignParticipants } from './participants.js';
 import { startLevelMeter } from './levels.js';
+import { ambiance } from './ambiance.js';
 
 export async function record(path: string, selected?: string, onClose?: (message: string) => void, bot?: string): Promise<VoiceControls> {
   const c = readVoiceConfig(path, bot);
@@ -67,9 +68,22 @@ export async function record(path: string, selected?: string, onClose?: (message
     let retryAvailable = false;
     let finalMessage = 'Session terminée';
     let refresh = () => {};
+    let requestedDeaf = true;
+    let requestedMute = true;
+    const playback = ambiance(connection, syncVoiceFlags);
+    function syncVoiceFlags() {
+      if (stopped || stopPending || connection.state.status !== Status.Ready) return;
+      const deaf = !session.recording;
+      const mute = !playback.active;
+      if (requestedDeaf === deaf && requestedMute === mute) return;
+      requestedDeaf = deaf;
+      requestedMute = mute;
+      if (!connection.rejoin({ channelId: c.channelId, selfDeaf: deaf, selfMute: mute })) failure();
+    }
     function stop() {
       if (stopped) return;
       stopped = true;
+      playback.stop();
       try { session.pause('arrêt'); }
       finally {
         void levelMeter?.close().catch(() => undefined);
@@ -102,11 +116,13 @@ export async function record(path: string, selected?: string, onClose?: (message
     function interrupt(reason: string) {
       if (stopped || stopPending) return;
       session.pause(reason);
+      playback.stop();
       session.consents.clear();
       refresh();
       void announce('Capture suspendue. ' + reason + (oral ? '. Reprise manuelle par le responsable.' : '. Chaque participant doit redonner son accord.'));
     }
     client.on(Events.VoiceStateUpdate, (before, after) => {
+      if (after.id === c.applicationId && after.serverMute) playback.stop();
       if (stopPending || before.guild.id !== guild.id || before.channelId === after.channelId ||
           (before.channelId !== channel.id && after.channelId !== channel.id)) return;
       if (after.id === c.applicationId && before.channelId === channel.id) {
@@ -125,7 +141,11 @@ export async function record(path: string, selected?: string, onClose?: (message
     connection.on('stateChange', (before, after) => {
       if (stopped || stopPending || before.status === after.status) return;
       if (before.status === Status.Ready) interrupt('Connexion vocale interrompue');
-      if (after.status === Status.Ready) { roster(); refresh(); void announce('Connexion vocale prête. Capture en pause.'); }
+      if (after.status === Status.Ready) {
+        requestedDeaf = connection.joinConfig.selfDeaf ?? true;
+        requestedMute = connection.joinConfig.selfMute ?? true;
+        roster(); refresh(); void announce('Connexion vocale prête. Capture en pause.');
+      }
       if (after.status === Status.Disconnected) {
         setTimeout(() => {
           if (!stopped && connection.state.status === Status.Disconnected &&
@@ -194,15 +214,10 @@ export async function record(path: string, selected?: string, onClose?: (message
     const instructions = oral ? 'Le responsable démarre sur la base des accords oraux déjà reçus. Les arrivées et les départs laissent la prise en cours. Le bouton Refuser suspend la capture.' : 'Chaque participant peut refuser ou retirer son accord. Le responsable lance la prise après accord unanime.';
     const idle = '⏸️ En pause · aucune voix enregistrée';
     const panel = await channel.send({ content: idle + '\n' + instructions, components });
-    let requestedDeaf = true;
     let last = '';
     let edits = Promise.resolve();
     refresh = () => {
-      const deaf = !session.recording;
-      if (!stopped && !stopPending && connection.state.status === Status.Ready && requestedDeaf !== deaf) {
-        requestedDeaf = deaf;
-        if (!connection.rejoin({ channelId: c.channelId, selfDeaf: requestedDeaf, selfMute: true })) { failure(); return; }
-      }
+      syncVoiceFlags();
       const label = stopPending ? '⏹️ Capture terminée' : session.recording ? '🔴 ENREGISTREMENT EN COURS' : idle;
       if (label === last || stopped) return;
       last = label;
@@ -227,6 +242,18 @@ export async function record(path: string, selected?: string, onClose?: (message
     const canStart = () => !stopPending && available() && session.members.has(c.operatorId) &&
       (oral ? session.oralConsentAvailable : session.unanimous) && !session.recording;
     const controls: VoiceControls = {
+      ambiance: {
+        status: () => ({ ready: !stopPending && available(), channel: channel.name, session: sessionId }),
+        start() {
+          if (stopPending || !available()) throw new Error('Attends que le bot soit connecté au salon vocal.');
+          if (!guild.members.me?.permissionsIn(channel).has(PermissionFlagsBits.Speak) || guild.members.me.voice.serverMute) {
+            throw new Error('Le bot doit avoir la permission Parler dans ce salon et être autorisé à prendre la parole.');
+          }
+          return playback.start();
+        },
+        stop: playback.stop,
+        append: playback.append,
+      },
       refreshParticipants,
       snapshot: () => ({
         id: sessionId, progress: stopPending ? progress : undefined,
@@ -289,6 +316,7 @@ export async function record(path: string, selected?: string, onClose?: (message
         } else if (command === 'stop') {
           stopPending = true;
           session.pause('fin demandée');
+          playback.stop();
           refresh();
           connection.destroy();
           await edits;

@@ -1,6 +1,12 @@
 import type { Participant } from './participants.js';
 
 export interface VoiceControls {
+  ambiance: {
+    status(): { ready: boolean; channel: string; session: string };
+    start(): string;
+    stop(id?: string): void;
+    append(id: string, chunk: Buffer): void;
+  };
   snapshot(): {
     id: string;
     progress?: string;

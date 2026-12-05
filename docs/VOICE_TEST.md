@@ -16,11 +16,19 @@ Dans la régie, sélectionner la campagne et le salon, puis cliquer sur **Rejoin
 
 ## Lecteur YouTube dans Ambiance
 
-Depuis la régie, ouvre **Ambiance**, colle l’URL d’une vidéo et clique sur **Lire sur ce PC**. Le lecteur officiel utilise la session YouTube de ton navigateur et la sortie audio habituelle du PC. Certaines vidéos interdisent la lecture intégrée. Le lien sous le lecteur permet de les ouvrir sur YouTube.
+Dans le bloc **Ambiance** de la régie, colle l’URL d’une vidéo et clique sur **Lire sur ce PC**. Le lecteur officiel utilise la session YouTube de ton navigateur et la sortie audio habituelle du PC. Certaines vidéos interdisent la lecture intégrée. Le lien sous le lecteur permet de les ouvrir sur YouTube.
 
 Pour autoriser un compte Google dans la régie et y afficher le nom de sa chaîne, active **YouTube Data API v3** dans Google Cloud et crée un client OAuth de type **Application Web**. Ajoute l’URI de redirection exacte `http://127.0.0.1:47831/youtube/oauth/callback` en utilisant le port de la régie si tu l’as modifié. Si l’application OAuth est en mode test, ajoute ton compte à la liste des utilisateurs de test.
 
-Renseigne `RPG_YOUTUBE_CLIENT_ID` et `RPG_YOUTUBE_CLIENT_SECRET` dans le fichier privé `.env`, relance la régie puis clique sur **Autoriser avec Google**. L’autorisation en lecture seule sert uniquement à identifier la chaîne. Pour te connecter au lecteur lui-même, utilise **Ouvrir mon compte sur YouTube** dans le même navigateur. Le son reste sur le PC. [Règles de l’API YouTube](https://developers.google.com/youtube/terms/developer-policies)
+Renseigne `RPG_YOUTUBE_CLIENT_ID` et `RPG_YOUTUBE_CLIENT_SECRET` dans le fichier privé `.env`, relance la régie puis clique sur **Autoriser avec Google**. L’autorisation en lecture seule sert uniquement à identifier la chaîne. Pour te connecter au lecteur lui-même, utilise **Ouvrir mon compte sur YouTube** dans le même navigateur. [Règles de l’API YouTube](https://developers.google.com/youtube/terms/developer-policies)
+
+## Diffuser une ambiance dans Discord
+
+Fais rejoindre le salon par le bot sélectionné dans la régie. Il lui faut la permission **Parler** dans ce salon. Ouvre **Ambiance** dans Chrome ou Edge, puis clique sur **Diffuser un onglet sur Discord**. Sélectionne l’onglet où joue un son que tu peux diffuser et coche **Partager l’audio de l’onglet**. Le navigateur peut continuer à jouer le son sur le PC. Le bot envoie l’audio au même salon que celui où il enregistre les voix. La régie ne transmet aucune image et ne sauvegarde pas le flux partagé.
+
+Clique sur **Arrêter la diffusion**, arrête le partage dans le navigateur ou ferme l’onglet de la régie pour couper le son côté Discord. La pause de la capture vocale laisse la diffusion en cours. En cas de coupure vocale, lance un nouveau partage après la reconnexion.
+
+Pour valider en conditions réelles, demande à une deuxième personne de confirmer qu’elle entend le son, démarre et mets en pause la capture vocale pendant la lecture, puis vérifie que l’export ne contient aucune piste au nom du bot. Les micros des participants peuvent reprendre le son joué sur leurs haut-parleurs.
 
 ## Écouter et valider
 
