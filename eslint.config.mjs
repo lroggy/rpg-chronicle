@@ -11,7 +11,7 @@ export default defineConfig([
       AbortController: 'readonly', AbortSignal: 'readonly', AudioContext: 'readonly', AudioWorkletNode: 'readonly',
       document: 'readonly', encodeURIComponent: 'readonly', fetch: 'readonly', MediaStream: 'readonly',
       MutationObserver: 'readonly', ResizeObserver: 'readonly',
-      navigator: 'readonly', setInterval: 'readonly', window: 'readonly',
+      navigator: 'readonly', setInterval: 'readonly', structuredClone: 'readonly', window: 'readonly',
     } },
   },
   {

@@ -16,7 +16,11 @@
 .music-library{height:var(--browser-height);min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:10px}
 .music-library header{align-items:center;margin-bottom:8px;gap:4px}
 .music-library h3{margin:0;font-size:1rem}
-#musicReload{padding:4px 8px;font-size:.8rem}
+#musicReload,#musicEdit,#musicTools button,#musicForm button{padding:4px 7px;font-size:.8rem}
+#musicTools,#musicForm{margin-bottom:8px}
+#musicPosition{margin:0 0 4px;color:var(--muted);overflow-wrap:anywhere}
+#musicForm label{font-size:.84rem;margin:0 0 4px}
+#musicForm input{width:100%;margin-bottom:6px;padding:4px 6px}
 #musicStatus{margin:0 0 6px;font-size:.86rem;color:var(--muted)}
 #musicTree{overflow:auto;min-height:0}
 #musicTree ul{list-style:none;padding-inline-start:10px;margin:2px 0}
@@ -25,6 +29,7 @@
 #musicTree summary,#musicTree button{padding:5px 6px;font-size:.88rem}
 #musicTree button{display:block;width:100%;border:0;background:transparent;text-align:start;white-space:normal}
 #musicTree summary:hover,#musicTree button:hover{background:var(--field)}
+#musicTree [aria-current=true]{background:var(--field);color:var(--action)}
 @media(max-width:720px){.ambiance-layout{grid-template-columns:minmax(0,1fr)}.music-library{height:auto;max-height:300px}}
 #ambiance p:empty{display:none}
 .runtime-summary{display:inline-flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
@@ -146,8 +151,28 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <p id="desktopError" role="alert"></p>
 <div class="ambiance-layout">
 <aside class="music-library" aria-labelledby="musicTitle">
-<header><h3 id="musicTitle">Musiques de campagne</h3><button id="musicReload" type="button" disabled>Actualiser</button></header>
+<header><h3 id="musicTitle">Musiques de campagne</h3><div class="bar">
+<button id="musicEdit" type="button" disabled>Modifier</button>
+<button id="musicReload" type="button" disabled>Actualiser</button>
+</div></header>
 <p id="musicStatus" role="status"></p>
+<div id="musicTools" hidden>
+<p id="musicPosition"></p>
+<div class="bar">
+<button id="musicRoot" type="button">Racine</button>
+<button id="musicAddFolder" type="button">Ajouter un dossier</button>
+<button id="musicAddTrack" type="button">Ajouter une musique</button>
+<button id="musicRename" type="button" hidden>Modifier l’entrée</button>
+<button id="musicRemove" class="danger" type="button" hidden>Supprimer</button>
+</div>
+</div>
+<form id="musicForm" hidden>
+<label for="musicLabel">Nom</label>
+<input id="musicLabel" required>
+<label id="musicUrlLabel" for="musicUrl">URL YouTube</label>
+<input id="musicUrl" type="url">
+<div class="bar"><button id="musicSave" class="primary" type="submit">Enregistrer</button><button id="musicCancel" type="button">Annuler</button></div>
+</form>
 <div id="musicTree"></div>
 </aside>
 <div id="ambianceViewport"></div>

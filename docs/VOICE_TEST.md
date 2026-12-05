@@ -24,6 +24,8 @@ Relance **RPG-Chronicle.cmd**, puis déplie le bloc **Ambiance** dans la régie 
 
 Pour ajouter des favoris à une campagne, place `musiques.json` à côté de son `voice.json` dans `local/campaigns`. La régie accepte aussi `musique.json`. Un dossier a un `label` et une liste `children` qui peut contenir des sous-dossiers ou des musiques. Une musique a un `label` et une `url` YouTube en HTTPS. La colonne de gauche s’actualise au changement de campagne. Après avoir édité le fichier, clique sur **Actualiser**. Un clic sur le nom d’une musique ouvre sa page dans le navigateur intégré.
 
+Clique sur **Modifier** dans **Musiques de campagne** pour gérer la bibliothèque depuis la régie. Sélectionne un dossier pour y ajouter un sous-dossier ou une musique. Sélectionne une entrée pour modifier son nom, son URL ou la supprimer. **Racine** permet d’ajouter une entrée au premier niveau. Chaque enregistrement met à jour le fichier local de la campagne. Si le fichier a changé depuis son ouverture, **Actualiser** charge la dernière version.
+
 ```json
 {
   "label": "Ambiances",

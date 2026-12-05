@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Édition de la bibliothèque musicale depuis Ambiance avec ajout, modification et suppression.
+
 - Bibliothèque musicale par campagne dans Ambiance, avec dossiers repliables et ouverture des liens YouTube dans le lecteur intégré.
 
 - Relecture, textes brut et corrigé, comptes-rendus et mémoire de campagne ouverts dans des fenêtres Electron.

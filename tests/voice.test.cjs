@@ -512,7 +512,7 @@ test('le navigateur suit les dimensions du bloc Ambiance et se masque au repli',
   const script = readFileSync(join(__dirname, '../ui/ambiance-desktop.js'), 'utf8');
   const elements = new Map(), frames = [], positions = [];
   const el = (id) => {
-    if (!elements.has(id)) elements.set(id, { dataset: {}, replaceChildren() {} });
+    if (!elements.has(id)) elements.set(id, { dataset: {}, elements: [], replaceChildren() {}, querySelectorAll: () => [] });
     return elements.get(id);
   };
   const panel = el('ambiance');
@@ -561,10 +561,10 @@ test('la régie réserve une place pleine largeur au navigateur et protège son 
   `, directory()]);
 });
 
-test('Ambiance lit les musiques de la campagne active et signale les fichiers invalides', () => {
+test('Ambiance enregistre l’arborescence de la campagne active et protège les modifications concurrentes', () => {
   run(['--input-type=module', '-e', `
     import { dashboard } from './dist/voice/dashboard.js';
-    import { mkdirSync, writeFileSync } from 'node:fs';
+    import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
     import assert from 'node:assert/strict';
     process.chdir(process.argv[1]);
     for (const campaign of ['crepuscule', 'aube']) {
@@ -581,19 +581,46 @@ test('Ambiance lit les musiques de la campagne active et signale les fichiers in
     try {
       const read = campaign => fetch(origin + '/ambiance/library?campaign=' + encodeURIComponent(campaign));
       const select = campaign => fetch(origin + '/action?command=select&campaign=' + campaign,{method:'POST',headers:{origin}});
+      const save = (campaign, data, requestOrigin = origin) => fetch(origin + '/ambiance/library?campaign=' + campaign,
+        {method:'PUT',headers:{origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify(data)});
       assert.equal((await read('crepuscule')).status,409);
       assert.equal((await select('crepuscule')).status,200);
-      assert.deepEqual(await (await read('crepuscule')).json(),{nodes:[root]});
+      const library = await (await read('crepuscule')).json();
+      assert.deepEqual(library.nodes,[root]);
+      assert.equal(typeof library.revision,'string');
+      const changed = {revision:library.revision,nodes:[{label:'Ambiances',children:[{label:'Quai',children:[{
+        label:'Vagues',url:'https://www.youtube.com/watch?v=aaaaaaaaaaa'
+      }]}]}]};
+      assert.equal((await save('crepuscule',changed,'http://example.test')).status,404);
+      assert.equal((await save('aube',changed)).status,409);
+      const saved = await save('crepuscule',changed);
+      assert.equal(saved.status,200);
+      const result = await saved.json();
+      assert.notEqual(result.revision,library.revision);
+      assert.deepEqual(JSON.parse(readFileSync('local/campaigns/crepuscule/musiques.json','utf8')),changed.nodes[0]);
+      assert.equal((await save('crepuscule',changed)).status,409);
+      assert.deepEqual(await (await read('crepuscule')).json(),{nodes:changed.nodes,revision:result.revision});
       assert.equal((await read('aube')).status,409);
       assert.equal((await select('aube')).status,200);
-      assert.deepEqual(await (await read('aube')).json(),{nodes:null});
+      assert.deepEqual(await (await read('aube')).json(),{nodes:null,revision:null});
       const path = 'local/campaigns/aube/musique.json';
-      writeFileSync(path,JSON.stringify([{label:'Forêt',url}]));
-      assert.deepEqual(await (await read('aube')).json(),{nodes:[{label:'Forêt',url}]});
-      writeFileSync(path,JSON.stringify([{label:'Forêt',url:'https://youtube.com.example.test/'}]));
-      const invalid = await read('aube');
+      assert.equal((await save('aube',{revision:null,nodes:[{label:'Forêt',url}]})).status,200);
+      const pluralPath = 'local/campaigns/aube/musiques.json';
+      assert.deepEqual(JSON.parse(readFileSync(pluralPath,'utf8')),{label:'Forêt',url});
+      const { renameSync } = await import('node:fs');
+      renameSync(pluralPath,path);
+      const aube = await (await read('aube')).json();
+      assert.deepEqual(aube.nodes,[{label:'Forêt',url}]);
+      const invalid = await save('aube',{revision:aube.revision,nodes:[{label:'Forêt',url:'https://youtube.com.example.test/'}]});
       assert.equal(invalid.status,409);
-      assert.ok((await invalid.json()).error.includes('musique.json'));
+      assert.deepEqual(await (await read('aube')).json(),aube);
+      assert.equal((await save('aube',{revision:aube.revision,nodes:[]})).status,200);
+      assert.deepEqual(JSON.parse(readFileSync(path,'utf8')),[]);
+      assert.equal(existsSync(pluralPath),false);
+      writeFileSync(path,'{');
+      const broken = await read('aube');
+      assert.equal(broken.status,409);
+      assert.ok((await broken.json()).error.includes('musique.json'));
     } finally {server.close();server.closeAllConnections();}
   `,directory()]);
 });
