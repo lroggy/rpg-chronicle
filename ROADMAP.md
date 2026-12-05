@@ -39,11 +39,11 @@ La publication Notion des deux textes approuvés est implémentée et vérifiée
 - [x] Regrouper les fragments proches d’une même voix et couper une réplique autour d’un silence long repéré dans les horodatages des mots.
 - [x] Étiqueter les répliques à la relecture. Hors-jeu, parole en personnage, action, interaction MJ et règles alimentent la génération.
 - [x] Renforcer les instructions du compte-rendu sur les faits établis, les déclarations, les intentions et les passages incertains.
-- [ ] Activer Nilo par défaut pour Knight dès que Nilo a accès au salon vocal autorisé.
+- [x] Sélectionner Nilo par défaut pour Knight et vérifier l’accès au salon auprès de Discord.
 - [x] Renseigner la description de l’application Discord de Nilo.
 - [x] Réduire les messages de capture en réutilisant le panneau d’état et en supprimant les rappels d’arrivée redondants.
 - [x] Créer des campagnes et configurer le profil générique depuis la régie après installation. Nilo est l’identité Discord de la session générique.
-- [x] Permettre de choisir Nilo ou le bot dédié de la campagne pour la prise suivante.
+- [x] Choisir par nom parmi les bots déclarés dans le profil de chaque campagne pour la prise suivante.
 - [x] Ouvrir l’éditeur sous la réplique et distinguer les pistes par leur couleur.
 - [x] Supprimer une réplique avec restauration possible. Exclure une réplique ou une sélection de la génération.
 - [x] Associer les participants en vocal à leurs personnages depuis la régie.

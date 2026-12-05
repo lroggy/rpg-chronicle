@@ -44,11 +44,17 @@ export function saveCampaignSetup(input: Input) {
   const previousNiloId = defaults.niloApplicationId ?? defaults.applicationId;
   if (niloApplicationId && niloApplicationId !== previousNiloId && !token) throw new Error('Renseigne le jeton de cette application Nilo.');
   if (!token && !discordToken(tokenEnv)) throw new Error('Renseigne le jeton du bot.');
+  const botName = bot === 'campaign' ? label(input.botName, 80) : '';
+  if (bot === 'campaign' && !botName) throw new Error('Indique le nom du bot.');
+  const bots = {
+    nilo: { profile: 'nilo', name: 'Nilo' },
+    ...(bot === 'campaign' ? { campaign: { name: botName, applicationId: discordId(input.applicationId), tokenEnv } } : {}),
+  };
   const config = {
-    ...defaults, campaign, discordBot: bot, displayName: generic ? 'Session générique' : label(input.displayName, 80),
+    ...defaults, campaign, displayName: generic ? 'Session générique' : label(input.displayName, 80),
     guildId: discordId(input.guildId), channelId: discordId(input.channelId), operatorId: discordId(input.operatorId),
     ...(niloApplicationId ? { niloApplicationId } : {}),
-    ...(bot === 'campaign' ? { applicationId: discordId(input.applicationId), tokenEnv, botName: label(input.botName, 80) } : {}),
+    ...(generic && defaults.bots !== undefined ? {} : { bots, defaultBot: bot }),
   };
   if (!config.displayName) throw new Error('Indique le nom de la campagne.');
   mkdirSync(folder, { recursive: true });

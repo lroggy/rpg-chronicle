@@ -839,7 +839,9 @@ test('la régie crée des campagnes, fixe Nilo sur le profil générique et prot
       assert.equal((await select('nilo')).status,200);
       const state=await(await fetch(origin+'/state')).text();
       assert.doesNotMatch(state,/fictif/);
-      assert.equal(JSON.parse(state).campaigns.find(c=>c.id==='aurore').botChoice,'nilo');
+      const campaign=JSON.parse(state).campaigns.find(c=>c.id==='aurore');
+      assert.equal(campaign.botChoice,'nilo');
+      assert.deepEqual(campaign.botChoices,[{id:'nilo',label:'Nilo'},{id:'campaign',label:'Barde'}]);
       assert.equal(readVoiceConfig(path,'nilo').applicationId,readVoiceConfig(genericProfilePath).applicationId);
       const localNiloId='10000000000000005';
       assert.equal((await setup({campaign:'generique',niloApplicationId:localNiloId})).status,409);
@@ -851,6 +853,47 @@ test('la régie crée des campagnes, fixe Nilo sur le profil générique et prot
       saveParticipant('aurore',common.operatorId,{role:'joueur',characters:['Ronce','Aube'],defaultCharacter:'Aube'});
       assert.equal(campaignParticipants('aurore').get(common.operatorId).defaultCharacter,'Aube');
       assert.equal(campaignParticipants('generique').size,0);
+    } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
+});
+
+test('la régie liste les bots nommés du profil et sélectionne uniquement ceux de la campagne', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import {mkdirSync,writeFileSync} from 'node:fs';
+    import {dashboard} from './dist/voice/dashboard.js';
+    import {readVoiceConfig} from './dist/voice/config.js';
+    process.chdir(process.argv[1]);
+    const root='local/campaigns';
+    const bots={
+      ni:{profile:'nilo',name:'Nilo'},
+      ronce:{name:'Ronce',applicationId:'10000000000000001',tokenEnv:'RPG_DISCORD_TOKEN_RONCE'},
+      vigie:{name:'Vigie',applicationId:'10000000000000002',tokenEnv:'RPG_DISCORD_TOKEN_VIGIE'}
+    };
+    for (const [campaign,config] of Object.entries({
+      bois:{bots,defaultBot:'ni'}, mer:{bots:{ni:bots.ni}},
+    })) {
+      mkdirSync(root+'/'+campaign,{recursive:true});
+      writeFileSync(root+'/'+campaign+'/voice.json',JSON.stringify({campaign,channelId:'10000000000000003',...config}));
+    }
+    const {origin,server}=await dashboard(false);
+    const action=(command,campaign,bot='')=>fetch(origin+'/action?'+new URLSearchParams({command,campaign,bot}),
+      {method:'POST',headers:{origin}});
+    try {
+      assert.equal((await action('select','bois')).status,200);
+      let state=await (await fetch(origin+'/state')).json();
+      const bois=state.campaigns.find(c=>c.id==='bois');
+      assert.equal(bois.bot,'Nilo');
+      assert.deepEqual(bois.botChoices,[{id:'ni',label:'Nilo'},{id:'ronce',label:'Ronce'},{id:'vigie',label:'Vigie'}]);
+      assert.equal((await action('select-bot','bois','vigie')).status,200);
+      state=await (await fetch(origin+'/state')).json();
+      assert.equal(state.campaigns.find(c=>c.id==='bois').bot,'Vigie');
+      assert.equal(readVoiceConfig(root+'/bois/voice.json','vigie').tokenEnv,'RPG_DISCORD_TOKEN_VIGIE');
+      assert.equal(readVoiceConfig(root+'/bois/voice.json','vigie').channelId,'10000000000000003');
+      assert.equal((await action('select','mer')).status,200);
+      assert.equal((await action('select-bot','mer','vigie')).status,409);
+      assert.deepEqual((await (await fetch(origin+'/state')).json()).campaigns.find(c=>c.id==='mer').botChoices,
+        [{id:'ni',label:'Nilo'}]);
     } finally {server.close();server.closeAllConnections()}
   `,directory()]);
 });

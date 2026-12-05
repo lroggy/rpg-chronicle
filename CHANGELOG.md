@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Liste de bots nommés et choix du bot par défaut dans chaque profil vocal.
+
 - Design Studio pour la régie vocale, avec capture et pistes côte à côte sur grand écran et bilan en pleine largeur.
 
 - Configuration locale de la session générique et création de campagnes dans la régie, avec choix du bot et édition des rôles et personnages des participants.

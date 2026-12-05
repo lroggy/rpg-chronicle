@@ -4,28 +4,14 @@ import { join } from 'node:path';
 import { ActivityType, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, Events, GatewayIntentBits, UserSelectMenuBuilder } from 'discord.js';
 import { joinVoiceChannel, VoiceConnectionStatus as Status } from '@discordjs/voice';
 import type { VoiceControls } from './controls.js';
-import { discordToken, readVoiceConfig, type BotChoice } from './config.js';
+import { discordToken, readVoiceConfig } from './config.js';
 import { Session } from './session.js';
 import { processInBackground } from './process.js';
 import { campaignParticipants } from './participants.js';
 import { startLevelMeter } from './levels.js';
 
-interface Config {
-  campaign: string;
-  applicationId: string;
-  guildId: string;
-  channelId: string;
-  channelIds?: string[];
-  operatorId: string;
-  tokenEnv: string;
-  playbackTest?: boolean;
-  excludedParticipantIds?: string[];
-  consentMode?: 'discord' | 'oral';
-  voiceActivityThresholdDb?: number;
-}
-
-export async function record(path: string, selected?: string, onClose?: (message: string) => void, bot?: BotChoice): Promise<VoiceControls> {
-  const c: Config = readVoiceConfig(path, bot);
+export async function record(path: string, selected?: string, onClose?: (message: string) => void, bot?: string): Promise<VoiceControls> {
+  const c = readVoiceConfig(path, bot);
   const oral = c.consentMode === 'oral';
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(c.campaign ?? '') ||
       !/^RPG_DISCORD_TOKEN_[A-Z0-9_]+$/.test(c.tokenEnv ?? '') ||

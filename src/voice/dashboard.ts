@@ -7,7 +7,7 @@ import { deleteSession, sessionList, sessionSummary, transcript } from './summar
 import { processInBackground } from './process.js';
 import { audioExcerpt, review, saveAnnotations, saveCharacter, saveCorrection } from './review.js';
 import { addCampaignTerm } from './lexicon.js';
-import { botChoices, discordToken, genericProfilePath, readVoiceConfig, type BotChoice } from './config.js';
+import { discordToken, genericProfilePath, readVoiceConfig } from './config.js';
 import { saveCampaignSetup } from './setup.js';
 import { saveParticipant } from './participants.js';
 import { chronicle } from './chronicle.js';
@@ -41,13 +41,13 @@ export async function dashboard(open = true) {
     const builtin = campaignProfile(genericProfilePath);
     if (builtin) profiles.set('generique', builtin);
   }
-  const choices = new Map<string, BotChoice>();
+  const choices = new Map<string, string>();
   const campaigns = () => [...profiles.values()].map(({ config, title, path }) => {
     const active = choices.has(config.campaign) ? readVoiceConfig(path, choices.get(config.campaign)) : config;
     return {
-      id: config.campaign, title, bot: String(active.botName ?? active.applicationId), botChoice: active.selectedBot,
-      botChoices: (config.choices as BotChoice[]).map(id => ({ id, label: botChoices[id] })),
-      needsSetup: active.selectedBot === 'nilo' && (
+      id: config.campaign, title, bot: active.botName, botChoice: active.selectedBot,
+      botChoices: config.choices,
+      needsSetup: active.sharedBot && (
         ![active.applicationId, active.guildId, active.channelId, active.operatorId].every(id => /^\d{17,20}$/.test(id ?? '')) ||
         !discordToken(active.tokenEnv)),
     };
@@ -195,7 +195,8 @@ export async function dashboard(open = true) {
         if (!profile || (url.searchParams.has('campaign') && url.searchParams.get('campaign') !== selected)) {
           throw new Error('Choisis la campagne');
         }
-        if (campaigns().find(c => c.id === selected)?.needsSetup) throw new Error('Configurer le bot de Nilo.');
+        const current = campaigns().find(c => c.id === selected);
+        if (current?.needsSetup) throw new Error('Configurer le bot ' + current.bot + '.');
         const { allowed } = profile;
         const config = readVoiceConfig(profile.path, choices.get(selected));
         const token = discordToken(config.tokenEnv);
@@ -217,8 +218,8 @@ export async function dashboard(open = true) {
             throw new Error('Vérifie la campagne sélectionnée');
           } else if (command === 'select-bot') {
             if (session) throw new Error('Quitte le salon avant de changer de bot.');
-            const bot = url.searchParams.get('bot') as BotChoice;
-            if (!(profile.config.choices as BotChoice[]).includes(bot)) throw new Error('Bot indisponible.');
+            const bot = url.searchParams.get('bot');
+            if (!bot || !profile.config.choices.some(item => item.id === bot)) throw new Error('Bot indisponible.');
             choices.set(selected, bot);
           } else if (command === 'delete-session') {
             const id = url.searchParams.get('id') ?? '';
