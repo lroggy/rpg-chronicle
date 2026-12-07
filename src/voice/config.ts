@@ -38,6 +38,7 @@ interface VoiceProfile {
   notion?: unknown;
   chronicle?: ChronicleOptions;
   transcription?: { model?: string; device?: string };
+  dice?: unknown;
 }
 
 function namedBots(value: unknown) {

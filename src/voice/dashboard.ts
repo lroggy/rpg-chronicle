@@ -21,6 +21,7 @@ import { ambianceChunk } from './ambiance.js';
 import { readMusicLibrary, saveMusicLibrary } from './music-library.js';
 import { openDesktopWindow } from './desktop-window.js';
 import type { VoiceControls } from './controls.js';
+import { startDiceBots } from '../dice/discord.js';
 
 const desktopService = 'rpg-chronicle-desktop';
 
@@ -377,6 +378,12 @@ export async function dashboard(open = true) {
   origin = 'http://127.0.0.1:' + address.port;
   console.log('Interface locale : ' + origin);
   if (open) {
+    const stopDice = startDiceBots([...profiles.values()].map(profile => profile.path), campaign => {
+      if (campaign !== selected) return null;
+      const capture = session?.snapshot();
+      return capture && capture.phase !== 'Traitement local' && capture.phase !== 'Échec du traitement' ? capture.id : null;
+    });
+    server.once('close', stopDice);
     try { await openWindow(); }
     catch {
       const windows = process.platform === 'win32';

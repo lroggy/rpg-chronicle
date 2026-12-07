@@ -19,6 +19,10 @@ La régie actuelle pilote une connexion vocale à la fois. Chaque campagne décl
 Les catalogues du système, de la campagne et de la séance aident à diagnostiquer les décodages. Seuls les indices déclarés explicitement sont transmis à Whisper. Le dossier privé de la séance conserve les réponses brutes de chaque exécution, ainsi que les corrections humaines et les exclusions de relecture. La génération utilise les répliques incluses. [Pipeline de transcription](TRANSCRIPTION.md)
 
 
+## Dés Discord
+
+Le panneau de dés Knight utilise une connexion Discord dédiée aux interactions textuelles, ouverte avec la régie pour les profils ayant activé `dice`. Son moteur et son historique local sont indépendants du vocal. Le traitement associe le jet à la séance active de la même campagne. Les événements JSON par interaction conservent les valeurs jouées avant la publication dans Discord.
+
 ## Capture
 
 L'adaptateur Discord reçoit des paquets Opus par utilisateur consenti. Écrire des fragments bornés, décodables avec leurs métadonnées et finalisés progressivement. Garder un journal de session avec une origine UTC pour l'audit et une horloge monotone pour les décalages. Vérifier si l'adaptateur expose des temps RTP utilisables. À défaut, mesurer les limites d'une timeline basée sur l'arrivée et enregistrer les lacunes. À la reconnexion, ouvrir une nouvelle époque de transport reliée à la même session. Après crash, récupérer les fragments terminés et signaler les intervalles incomplets. FFmpeg intervient hors capture pour lire et vérifier les pistes.

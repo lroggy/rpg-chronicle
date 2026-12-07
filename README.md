@@ -34,3 +34,5 @@ La régie écoute sur `127.0.0.1:47831`. La variable locale `RPG_PANEL_PORT` per
 Pour partager deux textes validés, voir la [publication dans Notion](docs/NOTION_PUBLICATION.md).
 
 **Mémoire de campagne** recherche des mots-clés dans les comptes-rendus factuels validés de la campagne sélectionnée. Chaque résultat renvoie à la séance source.
+
+**Dés Knight** propose un panneau interactif et des commandes dans Discord. [Activer le panneau pour une campagne](docs/KNIGHT_DICE.md).
