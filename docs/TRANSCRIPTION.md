@@ -18,7 +18,9 @@ La commande vérifie la clôture dans le journal de la session. Si les WAV sont 
 .venv\Scripts\python.exe transcription/transcribe.py local/campaigns/essai.json ID-DE-SESSION
 ```
 
-Le résultat est enregistré dans data/<campagne>/<session>/transcript.json. Les temps sont exprimés en millisecondes depuis le début de la session. Chaque segment porte l'identifiant Discord de sa piste. Les segments de locuteurs différents peuvent se chevaucher. Une relance remplace le JSON après traitement de toutes les pistes. Les fichiers sources restent disponibles.
+Le résultat est enregistré dans `data/<campagne>/<session>/transcript.json`. Les temps sont exprimés en millisecondes depuis le début de la session. Chaque segment porte l'identifiant Discord de sa piste. Les segments de locuteurs différents peuvent se chevaucher. Une relance remplace le JSON après traitement de toutes les pistes. Les fichiers sources restent disponibles.
+
+Le champ `rawWhisper` pointe vers le fichier privé `transcript-whisper.<exécution>.jsonl`. Il conserve les réponses intégrales du premier décodage et des seconds passages, avant découpage et assemblage. Les lignes portent les temps en secondes d’origine, le décalage de la fenêtre en millisecondes, la langue, les durées avant et après VAD, les tokens, les scores de probabilité de silence et de compression, la log-probabilité moyenne, la température et les probabilités des mots. Les lignes `decision` indiquent le signal et le résultat retenu. `rawSegmentIds` relie chaque réplique à ces données. Les fichiers bruts des exécutions précédentes restent dans le dossier privé de la séance.
 
 ## Installation sur un autre poste Windows
 
@@ -33,17 +35,39 @@ py -3.12 -m venv .venv
 
 La transcription utilise exclusivement le modèle local. Pour une exécution CPU, passer --device cpu et omettre cuBLAS à l'installation. Sous Linux, utiliser .venv/bin/python. Le parcours GPU a été vérifié sur Windows avec Faster-Whisper 1.2.1, CTranslate2 4.9.1 et PyAV 16.1.0.
 
-Le bloc facultatif suivant dans la configuration privée de la campagne règle le modèle, le périphérique et le lexique.
+Le bloc facultatif suivant dans la configuration privée d’une campagne règle le modèle, la langue, le VAD et le budget de contexte. Le français est forcé avec `language: "fr"`, et `"auto"` utilise la détection. La tâche est toujours `transcribe`, y compris quand une voix emploie des termes anglais.
 
 ```json
-{"transcription": {"model": "faster-whisper-small", "device": "cuda", "lexicon": ["Aurore"]}}
+{
+  "transcription": {
+    "model": "faster-whisper-medium",
+    "device": "cuda",
+    "language": "fr",
+    "system": "forbidden-lands",
+    "conditionOnPreviousText": false,
+    "hotwordTokenBudget": 24,
+    "retryBudgetPerWindow": 12,
+    "vad": {"threshold": 0.55, "minSpeechMs": 150, "minSilenceMs": 650, "paddingMs": 250}
+  }
+}
 ```
 
-Le lexique guide le modèle. Vérifier les noms propres et les passages ambigus à l'écoute. Les tests synthétiques du worker se lancent avec python -m unittest discover -s transcription.
+Les valeurs génériques du VAD sont un seuil de 0,50, une parole minimale de 0 ms, un silence de 700 ms et une marge de 400 ms. Le décodage utilise une largeur de faisceau de 5, plusieurs températures de secours et les seuils de silence 0,6, de log-probabilité −1 et de compression 2,4. Les clés `beamSize`, `temperatures`, `noSpeechThreshold`, `logProbThreshold`, `compressionRatioThreshold` et `hallucinationSilenceSeconds` permettent de les ajuster par campagne. `vad.enabled` permet de désactiver le VAD pour un diagnostic.
+
+Les tests synthétiques du worker se lancent avec `python -m unittest discover -s transcription`.
+
+Les [mesures comparatives du 7 décembre](TRANSCRIPTION_QUALITY.md) décrivent les réglages retenus pour Forbidden Lands.
 
 ## Graphie des noms de campagne
 
-Dans la configuration privée, transcription.lexicon contient les graphies canoniques. Le moteur les utilise comme indices pendant le décodage. Le dictionnaire facultatif transcription.aliases associe une variante constatée à un terme de ce lexique. La correction respecte les limites de mots et conserve le texte du décodeur dans rawText si une substitution a eu lieu. Éviter les variantes ambiguës qui correspondent également à un mot courant.
+Chaque fichier peut contenir `lexicon` pour le catalogue, `hotwords` pour une courte liste de termes attendus à l’oral et `aliases` pour les variantes constatées. Les indices explicites sont assemblés dans l’ordre séance, campagne, système, jusqu’au budget mesuré par le tokenizer. Un catalogue de plusieurs centaines de noms sert au diagnostic et reste hors du prompt. Les termes ordinaires, les expressions orales et les mots anglais restent tels que le moteur les restitue.
+
+- **Système de jeu** · `profiles/systems/<système>/transcription-lexicon.json` et son complément local `local/systems/<système>/transcription-lexicon.json`.
+- **Campagne** · `local/campaigns/<campagne>/transcription-lexicon.json` et le profil privé `voice.json`.
+- **Séance** · `data/<campagne>/<séance>/transcription-lexicon.json`. Y placer uniquement les indices pertinents à cette partie, sans recopier la légende ou le texte à transcrire.
+- **Français général** · `local/transcription-lexicon.json`, pour les variantes de diagnostic communes.
+
+Les alias ne remplacent aucun mot dans le texte. Par défaut, ils sont consignés dans les décisions. L’option `retryAliases: true` peut déclencher une nouvelle écoute ciblée d’un passage peu confiant. Le candidat doit être reconnu sur l’audio et le reste du passage doit rester cohérent. Un passage marqué suspect est réécouté sans indices ni contexte précédent, dans la limite du budget de reprises. En cas de doute, le texte du premier passage reste signalé dans la relecture. Une suppression exige une seconde passe vide et un indice de non-parole.
 
 ## Brouillon de chronique locale
 
@@ -102,7 +126,7 @@ Une ligne constituée d’un crédit de sous-titres connu est proposée comme ex
 
 ### Réutiliser une graphie pour les séances suivantes
 
-Dans **Relire et corriger**, sélectionne une réplique puis clique sur **Ajouter au lexique**. Choisis **Vocabulaire de la campagne** pour les noms et termes de l’univers, ou **Français général** pour une correction valable dans toutes les campagnes. Les nouveaux ajouts sont enregistrés dans `transcription-lexicon.json` sous la campagne ou sous `local/`. Les graphies de campagne servent d’indices à Faster-Whisper. Les variantes des deux lexiques s’appliquent après décodage. Le moteur lit également les anciens champs `lexicon` et `aliases` de `voice.json`.
+Dans **Relire et corriger**, sélectionne une réplique puis clique sur **Ajouter au lexique**. Choisis **Vocabulaire de la campagne** pour les noms et termes de l’univers, ou **Français général** pour une variante utile à toutes les campagnes. Les ajouts enrichissent le catalogue dans `transcription-lexicon.json` sous la campagne ou sous `local/`. Pour donner un indice au modèle, place le terme parmi les `hotwords` explicites de la séance ou du profil.
 
 ## Comparatif Whisper Small et Medium sous Windows
 

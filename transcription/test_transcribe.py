@@ -1,21 +1,60 @@
+import json
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from transcribe import join_sentence_fragments, name_corrector, split_on_silence, transcribe_session, transcription_terms
+from quality import choose_retry, flags
+from settings import Vocabulary, decoder_settings, limit_hints, vocabulary_for
+from transcribe import join_sentence_fragments, split_on_silence, transcribe_session
+
+
+def fixture(text, start=0, end=2, **scores):
+    return SimpleNamespace(text=text, start=start, end=end, **scores)
+
+
+def fake_model():
+    model = Mock()
+    model.hf_tokenizer.encode.side_effect = lambda text, **_: SimpleNamespace(ids=text.split())
+    return model
 
 
 class TranscriptionTest(unittest.TestCase):
-    def test_campaign_words_guide_decoding_and_general_words_only_correct(self):
-        names, aliases, hotwords = transcription_terms(
-            {"lexicon": ["Aurore"], "aliases": {"Auroreuh": "Aurore"}},
-            {"lexicon": ["Ronce"], "aliases": {"ronse": "Ronce"}},
-            {"lexicon": ["d’accord", "Ronse"], "aliases": {"daccor": "d’accord", "ronç": "Ronse"}},
-        )
-        self.assertEqual(hotwords, "Aurore, Ronce")
-        self.assertEqual(name_corrector(names, aliases)("auroreuh, ronse, daccor"), "Aurore, Ronce, d’accord")
+    def test_scoped_vocabulary_and_token_budget(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            session = root / "data" / "session"
+            for path, data in (
+                (session, {"hotwords": ["Les Hautes Rives"]}),
+                (root / "campaigns/aube", {"lexicon": ["Aurore"], "hotwords": ["Ronce"], "aliases": {"ronse": "Ronce"}}),
+                (root / "systems/jeu", {"hotwords": ["dé rouge"]}),
+                (root / "campaigns/autre", {"hotwords": ["Intrus"]}),
+                (root, {"hotwords": ["Français"]}),
+            ):
+                path.mkdir(exist_ok=True, parents=True)
+                (path / "transcription-lexicon.json").write_text(json.dumps(data), encoding="utf-8")
+            lex = vocabulary_for({"system": "jeu"}, root, root / "profiles", "aube", session)
+            self.assertEqual(lex.hints, ["Les Hautes Rives", "Ronce", "dé rouge"])
+            self.assertEqual(limit_hints(lex.hints, str.split, 4), ["Les Hautes Rives", "Ronce"])
+            self.assertEqual(limit_hints(lex.hints, str.split, 0), [])
+            self.assertEqual(lex.candidates("On rejoint Ronse."), ["Ronce"])
+            self.assertEqual(lex.candidates("Ronsera"), [])
+            self.assertNotIn("intrus", lex.names)
+            with self.assertRaises(ValueError):
+                vocabulary_for({"system": "../jeu"}, root, root / "profiles", "aube", session)
+
+    def test_decoder_defaults_language_and_campaign_overrides(self):
+        self.assertEqual(decoder_settings({})["language"], "fr")
+        self.assertFalse(decoder_settings({})["condition_on_previous_text"])
+        settings = decoder_settings({"language": "auto", "conditionOnPreviousText": True,
+                                     "vad": {"threshold": .55, "minSpeechMs": 150}})
+        self.assertIsNone(settings["language"])
+        self.assertEqual(settings["task"], "transcribe")
+        self.assertEqual(settings["vad_parameters"]["min_speech_duration_ms"], 150)
+        with self.assertRaises(ValueError):
+            decoder_settings({"vad": {"threshold": 1.1}})
 
     def test_word_timing_splits_a_long_silence_without_changing_the_words(self):
         word = lambda start, end, text: SimpleNamespace(start=start, end=end, word=text)
@@ -46,16 +85,32 @@ class TranscriptionTest(unittest.TestCase):
         self.assertEqual(fragments[0]["text"], "Sur le chemin")
         self.assertEqual(len(join_sentence_fragments([
             segment("a", 0, 1500, "On entend"),
-            segment("a", 2000, 3500, "Sous-titres réalisés par Amara.org."),
+            {**segment("a", 2000, 3500, "Sous-titres réalisés par Amara.org."), "qualityFlags": ["subtitle-credit"]},
         ])), 2)
 
-    def test_campaign_names_are_bounded_and_unambiguous(self):
-        fix = name_corrector(["Aurore"], {"Haut Rore": "Aurore"})
-        self.assertEqual(fix("HAUT RORE, aurore, aurores."), "Aurore, Aurore, aurores.")
-        with self.assertRaises(ValueError):
-            name_corrector(["Aurore", "Alve"], {"aurore": "Alve"})
-        with self.assertRaises(ValueError):
-            name_corrector([], {"Haut Rore": "Aurore"})
+    def test_flags_detect_report_patterns_without_treating_suggestions_as_truth(self):
+        lex = Vocabulary([("campaign", {"lexicon": ["Ronce", "Brume", "Aurore", "Écorce", "Haute-Rive", "Givre"]})])
+        self.assertIn("repetition-loop", flags(fixture("Ben écoutez, sur ce, sur ce, sur ce, sur ce."), lex))
+        self.assertIn("catalogue-density", flags(fixture("Ronce, Brume, Aurore, Écorce, Haute-Rive, Givre."), lex))
+        self.assertEqual(flags(fixture("Euh, ha ha ha, je push en high fantasy."), lex), [])
+        self.assertIn("unexpected-script", flags(fixture("Un nom 이�, dans le bruit."), lex))
+        self.assertEqual(flags(fixture("한글"), lex, None), [])
+        self.assertIn("replacement-character", flags(fixture("Un nom �."), lex))
+        self.assertIn("subtitle-credit", flags(fixture("Sous-titrage ST’501"), lex))
+        self.assertEqual(flags(fixture("On a parlé du sous-titrage de la vidéo."), lex), [])
+        ordinary = fixture("On visite la basilique dans un an, repère la place.")
+        self.assertEqual(flags(ordinary, lex), [])
+        silence = fixture("Une sortie.", avg_logprob=-1.4, no_speech_prob=.9)
+        self.assertEqual(choose_retry(silence, flags(silence, lex), [], [], None, lex), "suppress")
+        recitation = fixture("Ronce, Brume, Aurore, Écorce, Haute-Rive, Givre.")
+        self.assertEqual(choose_retry(recitation, flags(recitation, lex), [], [recitation], None, lex), "original")
+
+    def test_elision_rejoins_only_an_uninterrupted_speaker(self):
+        first = dict(speakerId="a", startMs=0, endMs=200, text="C")
+        second = dict(speakerId="a", startMs=230, endMs=900, text="'est décidé.")
+        self.assertEqual(join_sentence_fragments([first, second])[0]["text"], "C'est décidé.")
+        intervening = dict(speakerId="b", startMs=210, endMs=450, text="Oui !")
+        self.assertEqual(join_sentence_fragments([first, intervening, second]), [first, intervening, second])
 
     def test_overlap_rerun_and_interrupted_job(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -69,22 +124,50 @@ class TranscriptionTest(unittest.TestCase):
                 start = 2 if Path(filename).stem == speakers[0] else 1
                 return [SimpleNamespace(start=start, end=3, text=" Bonjour ")], None
 
-            model = Mock()
+            model = fake_model()
             model.transcribe.side_effect = infer
             track_progress = Mock()
+            vocabulary = Vocabulary([("session", {"hotwords": ["Aurore"]})])
             for _ in range(2):
-                result = transcribe_session(folder, model, {}, ["Aurore"], on_track=track_progress)
+                result = transcribe_session(folder, model, {}, vocabulary, on_track=track_progress)
                 self.assertEqual([s["speakerId"] for s in result["segments"]], speakers[::-1])
                 self.assertEqual([s["endMs"] for s in result["segments"]], [3000, 3000])
             self.assertEqual([call.args for call in track_progress.call_args_list], [(1, 2), (2, 2)] * 2)
             previous = (folder / "transcript.json").read_bytes()
+            artifacts = sorted(folder.glob("transcript-whisper.*.jsonl"))
             model.transcribe.side_effect = [([], None), RuntimeError("interruption")]
             with self.assertRaises(RuntimeError):
-                transcribe_session(folder, model, {}, [])
+                transcribe_session(folder, model, {}, vocabulary)
             self.assertEqual((folder / "transcript.json").read_bytes(), previous)
+            self.assertEqual(sorted(folder.glob("transcript-whisper.*.jsonl")), artifacts)
+
+    def test_retry_uses_the_same_track_without_hints_and_preserves_auditable_raw_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            speaker = "10000000000000001"
+            with wave.open(str(folder / (speaker + ".wav")), "wb") as track:
+                track.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
+                track.writeframes(bytes(48000 * 6))
+            corrupt = fixture(" Ben, sur ce, sur ce, sur ce, sur ce. ", 1, 2.5, compression_ratio=3.0)
+            recovered = fixture(" Bon, à plus ! ", .4, 1.5, avg_logprob=-.2,
+                                words=[SimpleNamespace(start=.4, end=.6, word=" Bon,", probability=.91)])
+            neutral = fixture(" Dans un an, je visite la basilique ; je push après. ", 2.6, 5.5)
+            model = fake_model()
+            model.transcribe.side_effect = [([corrupt, neutral], None), ([recovered], None)]
+            lex = Vocabulary([("campaign", {"lexicon": ["basilic"], "hotwords": ["basilic"],
+                                            "aliases": {"basilique": "basilic"}})])
+            result = transcribe_session(folder, model, {}, lex, {"conditionOnPreviousText": True})
+            retry = model.transcribe.call_args_list[1].kwargs
+            self.assertFalse(retry["condition_on_previous_text"])
+            self.assertIsNone(retry["hotwords"])
+            self.assertEqual(result["segments"][0]["text"], "Bon, à plus !")
+            self.assertEqual(result["segments"][0]["startMs"], 1160)
+            self.assertIn("basilique ; je push", result["segments"][1]["text"])
+            rows = [json.loads(line) for line in (folder / result["rawWhisper"]).read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(next(row for row in rows if row.get("attempt") == "first")["text"], corrupt.text)
+            self.assertEqual(next(row for row in rows if row.get("attempt") == "retry")["words"][0]["probability"], .91)
 
     def test_long_wave_preserves_samples_and_time_across_window_boundaries(self):
-        import wave
         from transcribe import audio_windows
 
         with tempfile.TemporaryDirectory() as temp:

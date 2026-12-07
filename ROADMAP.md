@@ -1,5 +1,9 @@
 # Roadmap
 
+## Qualité de transcription
+
+La transcription conserve les décodages Whisper et leurs scores, limite les indices donnés au moteur et réécoute les passages suspects. Le profil Forbidden Lands a été comparé sur huit extraits. La recette d’une séance entière reste à faire. [Mesures et protocole](docs/TRANSCRIPTION_QUALITY.md).
+
 | Jalon | État | Critères d'acceptation |
 |---|---|---|
 | 0. Socle local | Vérifié sous Windows | Installation immuable, lint, compilation et test de la régie compilée réussis. Documentation et exclusions vérifiées. |

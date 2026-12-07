@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 import { readJournal } from './journal.js';
 import { campaignParticipants, characterName } from './participants.js';
 
-export type Segment = { speakerId: string; startMs: number; endMs: number; text: string };
+export type Segment = { speakerId: string; startMs: number; endMs: number; text: string;
+  qualityFlags?: string[]; rawSegmentIds?: string[] };
 const correctionsFile = 'transcript-corrections.json';
 const charactersFile = 'transcript-characters.json';
 const annotationsFile = 'transcript-annotations.json';
@@ -69,20 +70,23 @@ function writeEdits<T>(directory: string, name: string, edits: Record<string, T>
   } finally { rmSync(temporary, { force: true }); }
 }
 
-function reviewMark(text: string, annotation: Annotation = {}) {
+function reviewMark(text: string, annotation: Annotation = {}, qualityFlags?: string[]) {
   const credit = /^\s*(?:sous[- ]titres (?:réalisés|créés|faits) par (?:la communauté d[’'])?amara\.org|transcription par amara\.org)[.!\s]*$/iu.test(text);
   const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
   const repetition = words.length >= 3 && words.every(word => word === words[0]);
   return {
     tag: annotation.tag ?? '',
     disposition: annotation.disposition ?? (credit ? 'excluded' : 'included'),
-    flag: credit ? 'Crédit de sous-titres probable' : repetition ? 'Répétition à vérifier' : '',
+    flag: credit ? 'Crédit de sous-titres probable' :
+      repetition || qualityFlags?.includes('repetition-loop') ? 'Répétition à vérifier' :
+      qualityFlags?.length ? 'Décodage Whisper à vérifier à l’écoute' : '',
   };
 }
 
 export function reviewMarks(directory: string, original: Segment[], edited = original) {
   const annotations = readEdits<Annotation>(directory, annotationsFile);
-  return original.map((segment, i) => reviewMark(edited[i].text, annotations[key(segment, i)]));
+  return original.map((segment, i) => reviewMark(edited[i].text, annotations[key(segment, i)],
+    edited[i].text === segment.text ? segment.qualityFlags : undefined));
 }
 
 export function applyCorrections(directory: string, segments: Segment[]) {
@@ -103,8 +107,14 @@ export function transcriptRevision(campaign: string, directory: string, original
       ? profile.defaultCharacter ?? (profile.characters.length === 1 ? profile.characters[0] : '') : '';
     return { role: profile?.role ?? '', character: named[key(segment, i)] || defaultCharacter };
   });
-  const revisionInput = roles.some(({ role, character }) => role || character) ? [segments, effective, roles] :
-    changed ? [segments, effective] : segments;
+  const content = segments.map(segment => {
+    const copy = { ...segment };
+    delete copy.rawSegmentIds;
+    delete copy.qualityFlags;
+    return copy;
+  });
+  const revisionInput = roles.some(({ role, character }) => role || character) ? [content, effective, roles] :
+    changed ? [content, effective] : content;
   return {
     segments, marks, roles,
     corrected: segments.filter((s, i) => original[i].text !== s.text).length,
@@ -192,7 +202,8 @@ export function saveCorrection(campaign: string, id: string, change: { index: nu
   if (text === segment.text) delete corrections[change.key];
   else corrections[change.key] = text;
   writeEdits(directory, correctionsFile, corrections);
-  return { text, ...reviewMark(text, readEdits<Annotation>(directory, annotationsFile)[change.key]) };
+  return { text, ...reviewMark(text, readEdits<Annotation>(directory, annotationsFile)[change.key],
+    text === segment.text ? segment.qualityFlags : undefined) };
 }
 
 export async function audioExcerpt(campaign: string, id: string, index: number) {

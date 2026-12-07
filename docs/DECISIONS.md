@@ -1,5 +1,9 @@
 # Décisions architecturales
 
+## Transcription · Contexte borné et conservation des sorties Whisper
+
+Le catalogue sert à repérer les variantes et les suites anormales. Le moteur reçoit uniquement les indices choisis au niveau de la séance, de la campagne ou du système, dans un budget de tokens. Une seconde passe bornée sur la même piste peut départager une anomalie. La sortie JSON publiée pointe vers un journal brut immuable propre à l’exécution, qui conserve les premiers décodages, les reprises et leurs scores. Les corrections humaines continuent à être stockées séparément. [Constats et mesures](TRANSCRIPTION_QUALITY.md)
+
 État des vérifications au 1er décembre 2026.
 
 ## ADR 001 — Socle Node restreint

@@ -47,7 +47,7 @@ function transcribe(python: string, config: string, id: string) {
 }
 
 export async function processSession(config: string, id: string, recover = false) {
-  const { campaign } = JSON.parse(readFileSync(config, 'utf8'));
+  const { campaign } = JSON.parse(readFileSync(config, 'utf8').replace(/^\uFEFF/, ''));
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign) ||
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) throw new Error('Campagne ou session invalide');
   const dir = resolve(realpathSync('data'), campaign, id);
@@ -61,7 +61,7 @@ export async function processSession(config: string, id: string, recover = false
   }
   if (!readdirSync(dir).some(name => /^\d{17,20}\.packets$/.test(name))) return false;
   exportSession(dir);
-  process.send?.('Transcription française en cours');
+  process.send?.('Transcription locale en cours');
   const python = resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   await transcribe(python, config, id);
   process.send?.('Écriture du dialogue');

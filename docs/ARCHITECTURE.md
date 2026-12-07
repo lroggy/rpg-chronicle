@@ -16,7 +16,7 @@ L’ensemble de `local/` est exclu de Git. Cette disposition fournit une sépara
 
 La régie actuelle pilote une connexion vocale à la fois. Chaque campagne déclare ses bots nommés sous `bots` et son choix initial sous `defaultBot` dans `voice.json`. Le bot choisi utilise les autorisations et le répertoire de la campagne sélectionnée. L’identité générique de Nilo est fournie avec le dépôt et peut être configurée pour une application Discord propre à l’installation.
 
-`local/campaigns/<campagne>/transcription-lexicon.json` fournit les graphies et indices du modèle. `local/transcription-lexicon.json` fournit les corrections de français général, appliquées après décodage. Les corrections, étiquettes et exclusions de relecture sont stockées dans le dossier de la session. La génération prend en compte les répliques incluses et les marques de relecture sans modifier le transcript JSON d’origine.
+Les catalogues du système, de la campagne et de la séance aident à diagnostiquer les décodages. Seuls les indices déclarés explicitement sont transmis à Whisper. Le dossier privé de la séance conserve les réponses brutes de chaque exécution, ainsi que les corrections humaines et les exclusions de relecture. La génération utilise les répliques incluses. [Pipeline de transcription](TRANSCRIPTION.md)
 
 
 ## Capture
