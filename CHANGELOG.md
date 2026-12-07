@@ -2,7 +2,13 @@
 
 ## Non publié
 
-- Curseur d’intensité du fondu dans Ambiance, de la transition immédiate à 1,2 s par phase.
+- Transcription locale avec contexte borné, reprise des passages suspects et conservation des sorties Whisper brutes.
+
+- Réserve de 1,5 s pour la diffusion Discord, fondu progressif en cas d’épuisement et diagnostic dans la régie.
+
+- Panneau Discord de jets Knight avec formulaires, commandes slash, historique local par campagne et emojis à cadre argenté pour les faces paires.
+
+- Curseur d’intensité du fondu dans Ambiance, de la transition immédiate à 4 s par phase.
 
 - Sources web HTTPS dans Ambiance, y compris les pages de lecture Suno, Notion et Spotify et les liens audio directs.
 

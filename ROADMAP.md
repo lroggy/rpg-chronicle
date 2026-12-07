@@ -2,7 +2,15 @@
 
 ## Qualité de transcription
 
-La transcription conserve les décodages Whisper et leurs scores, limite les indices donnés au moteur et réécoute les passages suspects. Le profil Forbidden Lands a été comparé sur huit extraits. La recette d’une séance entière reste à faire. [Mesures et protocole](docs/TRANSCRIPTION_QUALITY.md).
+- [x] Conserver les sorties brutes et les scores Whisper, limiter les indices et réécouter les passages suspects.
+- [x] Comparer les réglages de Forbidden Lands sur huit extraits, dont deux lectures. [Mesures et protocole](docs/TRANSCRIPTION_QUALITY.md)
+- [ ] Valider le nouveau pipeline sur une séance entière.
+
+## Diffusion d’ambiance
+
+- [x] Accepter les sources web HTTPS et régler la durée du fondu entre les morceaux.
+- [x] Ajouter une réserve de 1,5 s, le fondu en cas d’épuisement et des diagnostics visibles dans la régie.
+- [ ] Écouter une diffusion Discord en conditions réelles avec le nouveau tampon.
 
 | Jalon | État | Critères d'acceptation |
 |---|---|---|
@@ -37,3 +45,15 @@ La régie génère et permet de valider deux brouillons à partir d’une séanc
 La publication Notion des deux textes approuvés est implémentée et vérifiée contre une API simulée. La recette sur une base Notion réelle reste à faire.
 
 La régie permet de rechercher des mots-clés dans les comptes-rendus factuels validés d’une campagne et d’ouvrir les séances sources. La prochaine étape est d’utiliser ces sources pour répondre à une question avec citations, puis de définir les autorisations côté Discord.
+
+
+
+## Dés Knight
+
+- [x] Implémenter les tests de caractéristiques, dégâts, violence et dés libres, avec un historique privé par campagne.
+- [x] Publier le panneau Discord, vérifier sa réutilisation au redémarrage et installer les emojis à cadre argenté. [Activation et critères de recette](docs/KNIGHT_DICE.md)
+- [ ] Vérifier les lancers simultanés avec deux joueurs sur le serveur Discord.
+
+## À étudier
+
+- [ ] Ajouter d’autres systèmes de dés par campagne et étudier le déclenchement vocal des lancers.
