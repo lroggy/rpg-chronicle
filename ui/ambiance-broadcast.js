@@ -1,6 +1,7 @@
 const startButton = document.getElementById('broadcastStart');
 const stopButton = document.getElementById('broadcastStop');
 const status = document.getElementById('broadcastStatus');
+const diagnostics = document.getElementById('broadcastDiagnostics');
 const error = document.getElementById('broadcastError');
 const supported = window.ambianceDesktop && navigator.mediaDevices?.getDisplayMedia && window.AudioWorkletNode;
 let target = null;
@@ -10,17 +11,31 @@ let broadcast = null;
 function render() {
   startButton.disabled = !supported || !target?.ready || selecting || Boolean(broadcast);
   stopButton.hidden = !broadcast;
-  status.textContent = broadcast ? 'Diffusion vers ' + broadcast.channel + ' · son local coupé' :
+  const diffusion = broadcast && target?.diffusion;
+  const buffering = diffusion?.phase === 'buffering';
+  const destination = broadcast ? (buffering
+    ? (diffusion.underruns ? 'Reconstitution de la réserve · ' : 'Préparation de la diffusion · ') + broadcast.channel
+    : 'Diffusion vers ' + broadcast.channel) + ' · son local coupé' : '';
+  status.textContent = broadcast ? destination :
     selecting ? 'Connexion au son de cet onglet…' :
     !supported ? 'Régie de bureau requise' :
     target?.ready ? 'Salon Discord · ' + target.channel : target?.reason || 'Fais rejoindre un salon vocal au bot depuis la régie.';
+  diagnostics.textContent = diffusion ?
+    'Réserve ' + (diffusion.bufferedMs / 1000).toLocaleString('fr-FR') + ' s / ' +
+      (diffusion.targetMs / 1000).toLocaleString('fr-FR') + ' s · ' +
+      diffusion.underruns + (diffusion.underruns > 1 ? ' épuisements' : ' épuisement') +
+      ' · intervalle maximal de la boucle Node ' + diffusion.maxLoopDelayMs + ' ms' : '';
 }
 
 async function updateTarget() {
   try {
     const reply = await fetch('/ambiance/status', { signal: AbortSignal.timeout(2000) });
-    target = reply.ok ? await reply.json() : null;
-  } catch { target = null; }
+    if (!reply.ok) throw new Error('État de la diffusion indisponible.');
+    target = await reply.json();
+  } catch {
+    if (!broadcast) { target = null; render(); }
+    return;
+  }
   if (broadcast && (!target?.ready || target.session !== broadcast.session)) {
     stop('Le bot a quitté le salon ou la connexion a été interrompue.');
   } else render();
@@ -42,7 +57,7 @@ function stop(message = '') {
 
 function send(active, chunk) {
   if (broadcast !== active) return;
-  if (active.pending >= 8) {
+  if (active.pending >= 30) {
     stop('Le navigateur envoie le son trop lentement. Relance la diffusion.');
     return;
   }
@@ -53,9 +68,14 @@ function send(active, chunk) {
       method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: chunk,
       signal: AbortSignal.any([active.abort.signal, AbortSignal.timeout(2500)]),
     });
-    if (!reply.ok) throw new Error('Le flux Discord a été interrompu.');
-  }).catch(() => {
-    if (broadcast === active) stop('Le flux Discord a été interrompu.');
+    if (!reply.ok) {
+      const problem = await reply.json().catch(() => null);
+      throw new Error(problem?.error || 'Le flux Discord a été interrompu.');
+    }
+  }).catch(problem => {
+    if (broadcast === active) stop(problem.name === 'TimeoutError'
+      ? 'Les blocs audio n’arrivent plus à la régie. Relance la diffusion.'
+      : problem.message || 'Le flux Discord a été interrompu.');
   }).finally(() => { active.pending--; });
 }
 

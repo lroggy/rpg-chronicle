@@ -632,7 +632,51 @@ test('Ambiance enregistre l’arborescence de la campagne active et protège les
   `,directory()]);
 });
 
-test('Ambiance encode la musique en Opus stéréo à débit renforcé et isole les anciens partages', () => {
+test('Ambiance amortit une coupure, attend le remplissage et reprend progressivement', () => {
+  run(['--input-type=module', '-e', `
+    import { AmbianceBuffer, ambianceChunkBytes } from './dist/voice/ambiance-buffer.js';
+    import assert from 'node:assert/strict';
+    const buffer = new AmbianceBuffer();
+    const block = Buffer.alloc(ambianceChunkBytes);
+    for (let i = 0; i < block.length; i += 4) {
+      block.writeInt16LE(10000, i);
+      block.writeInt16LE(-10000, i + 2);
+    }
+    const fill = count => { for (let i = 0; i < count; i++) buffer.append(block); };
+    const read = () => {
+      const frame = buffer.read();
+      const start = frame.readInt16LE(0);
+      const end = frame.readInt16LE(frame.length - 4);
+      assert.equal(frame.readInt16LE(2), -start || 0);
+      assert.equal(frame.readInt16LE(frame.length - 2), -end || 0);
+      return [start, end];
+    };
+    fill(14);
+    assert.equal(buffer.status.bufferedMs, 1400);
+    assert.equal(buffer.read(), undefined);
+    fill(1);
+    for (let step = 0; step < 10; step++) {
+      assert.deepEqual(read(), [step * 1000, (step + 1) * 1000]);
+    }
+    for (let index = 0; index < 55; index++) assert.deepEqual(read(), [10000, 10000]);
+    for (let step = 10; step > 0; step--) assert.deepEqual(read(), [step * 1000, (step - 1) * 1000]);
+    assert.deepEqual(buffer.status, {phase:'buffering', bufferedMs:0, targetMs:1500, underruns:1});
+    assert.equal(buffer.read(), undefined);
+    fill(14);
+    assert.equal(buffer.read(), undefined);
+    fill(1);
+    assert.deepEqual(read(), [0, 1000]);
+    assert.equal(buffer.status.underruns, 1);
+    for (let index = 0; index < 66; index++) read();
+    assert.ok(read()[1] < 10000);
+    fill(4);
+    const [start, end] = read();
+    assert.ok(end > start);
+    assert.equal(buffer.status.underruns, 1);
+  `]);
+});
+
+test('Ambiance attend sa réserve, encode en Opus stéréo et isole les anciens partages', () => {
   run(['--input-type=module', '-e', `
     import { ambiance } from './dist/voice/ambiance.js';
     import { once } from 'node:events';
@@ -641,11 +685,11 @@ test('Ambiance encode la musique en Opus stéréo à débit renforcé et isole l
     import assert from 'node:assert/strict';
     let player;
     let unsubscriptions = 0;
-    const active = [];
+    const active = [], reports = [];
     const output = ambiance({ subscribe(value) {
       player = value;
       return { unsubscribe() { unsubscriptions++; } };
-    }}, () => active.push(output.active));
+    }}, () => active.push(output.active), report => reports.push(report));
     const old = output.start();
     assert.throws(() => output.start(), /déjà en cours/);
     assert.throws(() => output.append(old, Buffer.from('bloc incomplet')), /Bloc audio invalide/);
@@ -663,11 +707,14 @@ test('Ambiance encode la musique en Opus stéréo à débit renforcé et isole l
     output.stop(old);
     assert.throws(() => output.append(old, Buffer.from('ancien flux')), /pris fin/);
     const playing = once(player, 'playing', { signal: AbortSignal.timeout(1000) });
+    for (let i = 0; i < 14; i++) output.append(id, block);
+    assert.equal(player.state.status, 'idle');
+    assert.equal(output.diagnostics.phase, 'buffering');
     output.append(id, block);
     try {
       await playing;
       assert.equal(player.state.status, 'playing');
-      assert.equal(player.state.resource.playStream.readableLength, 5);
+      for (let i = 0; i < 10; i++) player.state.resource.playStream.read();
       let actualBytes = 0;
       for (let i = 0; i < 5; i++) {
         const packet = player.state.resource.playStream.read();
@@ -679,6 +726,9 @@ test('Ambiance encode la musique en Opus stéréo à débit renforcé et isole l
     assert.equal(player.state.status, 'idle');
     assert.equal(unsubscriptions, 2);
     assert.deepEqual(active, [true, false, true, false]);
+    assert.equal(reports.length, 2);
+    assert.equal(reports[1].underruns, 0);
+    assert.equal(typeof reports[1].maxLoopDelayMs, 'number');
   `]);
 });
 

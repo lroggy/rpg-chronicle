@@ -4,7 +4,7 @@ const { join } = require('node:path');
 const { URL } = require('node:url');
 const { createContext, runInContext, runInNewContext } = require('node:vm');
 const { expect, test } = require('@jest/globals');
-const { applyMediaVolume } = require('../desktop/media-volume.cjs');
+const { applyMediaVolume, fadeDuration } = require('../desktop/media-volume.cjs');
 const { audioSource, isPublicWebHost } = require('../desktop/audio-source.cjs');
 
 test('Ambiance accepte les lecteurs et fichiers HTTPS sans ouvrir les adresses locales', () => {
@@ -66,11 +66,11 @@ test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau mor
   await applyMediaVolume(contents, 80);
   first.paused = false;
   const fadeOut = applyMediaVolume(contents, 80, 'out');
-  advance(300);
+  advance(fadeDuration / 2);
   expect(first.volume).toBeCloseTo(0.4);
   await applyMediaVolume(contents, 60);
   expect(first.volume).toBeCloseTo(0.3);
-  advance(300);
+  advance(fadeDuration / 2);
   await fadeOut;
   expect(first.volume).toBe(0);
 
@@ -80,9 +80,9 @@ test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau mor
   expect(next.volume).toBe(0);
   next.paused = false;
   listeners.get('playing')({ target: next });
-  advance(300);
+  advance(fadeDuration / 2);
   expect(next.volume).toBeCloseTo(0.3);
-  advance(300);
+  advance(fadeDuration / 2);
   expect(next.volume).toBeCloseTo(0.6);
   await applyMediaVolume({ ...contents, getURL: () => address + '&stale=1' }, 60, 'out');
   expect(next.volume).toBeCloseTo(0.6);

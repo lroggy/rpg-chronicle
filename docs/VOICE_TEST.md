@@ -42,11 +42,13 @@ Fais rejoindre le salon par le bot et vérifie qu’il détient la permission **
 
 Replie **Ambiance** ou mets la capture des voix en pause pour vérifier que la diffusion continue. **Arrêter la diffusion** restitue le son au PC. Avec une deuxième personne, confirme l’écoute sur Discord et vérifie qu’aucune piste ne correspond au bot dans l’export.
 
+La diffusion démarre après avoir accumulé 1,5 s de son côté bot. Si la réserve descend sous 200 ms, le volume baisse progressivement. Si elle s’épuise, le bot attend d’avoir à nouveau 1,5 s en réserve, puis remonte le volume sur 200 ms. Un retour des blocs pendant la baisse fait remonter le volume sans attendre la coupure. **Arrêter la diffusion** coupe immédiatement le son transmis. Le compteur d’épuisements et l’intervalle maximal de la boucle Node sont affichés dans **Ambiance** et conservés dans le journal de séance à la fin de chaque diffusion.
+
 Le bot encode la musique en Opus stéréo à 48 kHz, avec un débit cible de 128 kbit/s. Pour comparer le rendu, écoute le même passage dans le navigateur intégré puis dans Discord, à niveau comparable. [Plage de débits recommandée pour la musique stéréo](https://www.rfc-editor.org/rfc/rfc7587.html#section-3.1.1)
 
 Le curseur **Volume d’ambiance** agit sur les médias HTML de la page avant la diffusion. Il sert aussi bien pendant l’écoute locale que pendant le partage Discord. La régie mémorise le dernier réglage.
 
-Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le curseur **Intensité du fondu** règle la durée de la baisse et de la remontée. À 0 % le fondu est désactivé. À 50 %, chaque phase dure environ 600 ms, et à 100 %, elle dure 1,2 s. Le nouveau morceau remonte jusqu’au réglage **Volume d’ambiance** dès qu’il commence à jouer. La régie mémorise l’intensité choisie.
+Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le curseur **Intensité du fondu** règle la durée de la baisse et de la remontée. À 0 % le fondu est désactivé. À 50 %, chaque phase dure 2 s, et à 100 %, elle dure 4 s. Le nouveau morceau remonte jusqu’au réglage **Volume d’ambiance** dès qu’il commence à jouer. La régie mémorise l’intensité choisie.
 
 ## Écouter et valider
 

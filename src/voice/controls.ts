@@ -1,8 +1,9 @@
 import type { Participant } from './participants.js';
+import type { AmbianceDiagnostics } from './ambiance.js';
 
 export interface VoiceControls {
   ambiance: {
-    status(): { ready: boolean; reason: string | null; channel: string; session: string };
+    status(): { ready: boolean; reason: string | null; channel: string; session: string; diffusion: AmbianceDiagnostics | null };
     start(): string;
     stop(id?: string): void;
     append(id: string, chunk: Buffer): void;

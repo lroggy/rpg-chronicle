@@ -1,6 +1,6 @@
 const { audioSource } = require('./audio-source.cjs');
 
-const fadeDuration = 600;
+const fadeDuration = 2000;
 
 function setMediaVolume(value, action, duration, target) {
   if (location.protocol !== 'https:') return;

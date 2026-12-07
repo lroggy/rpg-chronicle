@@ -70,7 +70,10 @@ export async function record(path: string, selected?: string, onClose?: (message
     let refresh = () => {};
     let requestedDeaf = true;
     let requestedMute = true;
-    const playback = ambiance(connection, syncVoiceFlags);
+    const playback = ambiance(connection, syncVoiceFlags, diagnostics => {
+      try { session.event('diffusion-ambiance', diagnostics); }
+      catch { console.warn('Le diagnostic de diffusion n’a pas pu être enregistré.'); }
+    });
     function syncVoiceFlags() {
       if (stopped || stopPending || connection.state.status !== Status.Ready) return;
       const deaf = !session.recording;
@@ -253,7 +256,7 @@ export async function record(path: string, selected?: string, onClose?: (message
       ambiance: {
         status() {
           const reason = playbackWaitReason();
-          return { ready: !reason, reason, channel: channel.name, session: sessionId };
+          return { ready: !reason, reason, channel: channel.name, session: sessionId, diffusion: playback.diagnostics };
         },
         start() {
           const reason = playbackWaitReason();
