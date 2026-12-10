@@ -149,6 +149,10 @@ test('les pages de séance et leurs liens internes restent dans Electron', () =>
   reports.popup({ url: 'https://www.notion.so/page' });
   reports.popup({ url: 'https://notion.so.example.test/page' });
   popup({ url: 'https://example.test/review' });
-  expect(external).toEqual(['https://www.notion.so/page']);
+  const discord = 'https://discord.com/channels/10000000000000001/10000000000000002/10000000000000003';
+  popup({ url: discord });
+  popup({ url: discord.replace('discord.com', 'discord.com.example.test') });
+  popup({ url: 'https://discord.com/api/example' });
+  expect(external).toEqual(['https://www.notion.so/page', discord]);
   expect(views).toHaveLength(6);
 });

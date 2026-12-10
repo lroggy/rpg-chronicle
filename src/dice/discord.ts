@@ -1,21 +1,29 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { basename, dirname, resolve } from 'node:path';
 import { ChannelType, Client, Events, GatewayIntentBits, MessageFlags, PermissionFlagsBits, RESTJSONErrorCodes,
   type ChatInputCommandInteraction, type ClientApplication, type Message, type ModalSubmitInteraction, type TextChannel } from 'discord.js';
 import { discordToken, readVoiceConfig } from '../voice/config.js';
 import { commands, help, modal, panelPayload, prefix, rollEmbeds, slashRolls } from './discord-ui.js';
 import { parseRoll, roll, RollInputError, rollTypes, type RollFields, type RollType } from './engine.js';
 import { panelState, rememberRoll, snowflake } from './history.js';
+import { campaignFileName, canonicalCampaign, directPath, legacyCampaignNames, localCampaignRoot,
+  resolveCampaignProfile, writeProfile } from '../campaign/profile.js';
 
-type Settings = { system: 'knight'; channelId: string; bot?: string; installEmojis?: boolean; emojiIds?: unknown };
-type DiceCampaign = { campaignId: string; applicationId: string; tokenEnv: string; guildId: string; channelId: string;
-  installEmojis: boolean; emojiIds: Map<number, string> };
+type Settings = { system: 'knight'; channelId?: string | null; bot?: string; installEmojis?: boolean; emojiIds?: unknown };
+type DiceCampaign = { campaignId: string; applicationId: string; tokenEnv: string; guildId: string; channelId: string | null;
+  system: Settings['system']; botName: string; installEmojis: boolean; emojiIds: Map<number, string> };
+type DiceDestination = DiceCampaign & { channelId: string };
 
 export function readDiceConfig(path: string): DiceCampaign | undefined {
-  const { dice, selectedBot, enabled } = readVoiceConfig(path);
+  const { dice, selectedBot, enabled, channels } = readVoiceConfig(path);
   if (dice === undefined || enabled === false) return;
   if (!dice || typeof dice !== 'object' || Array.isArray(dice)) throw new Error('Configuration des dés invalide.');
   const settings = dice as Partial<Settings>;
-  if (settings.system !== 'knight' || typeof settings.channelId !== 'string' || !snowflake.test(settings.channelId) ||
+  const channelId = channels.text.dice ?? settings.channelId;
+  if (settings.system !== 'knight' ||
+      (channelId != null && (typeof channelId !== 'string' || !snowflake.test(channelId))) ||
       (settings.bot !== undefined && typeof settings.bot !== 'string') ||
       (settings.installEmojis !== undefined && typeof settings.installEmojis !== 'boolean')) {
     throw new Error('Configuration des dés Knight invalide.');
@@ -35,7 +43,29 @@ export function readDiceConfig(path: string): DiceCampaign | undefined {
     }
   }
   return { campaignId: config.campaign, applicationId: config.applicationId, tokenEnv: config.tokenEnv,
-    guildId: config.guildId, channelId: settings.channelId, installEmojis: settings.installEmojis ?? false, emojiIds };
+    guildId: config.guildId, channelId: channelId ?? null, system: settings.system, botName: config.botName,
+    installEmojis: settings.installEmojis ?? false, emojiIds };
+}
+
+export function saveDiceChannel(path: string, config: DiceCampaign, channelId: string) {
+  const file = resolveCampaignProfile(path);
+  if (!snowflake.test(channelId) || ![campaignFileName, ...legacyCampaignNames].includes(basename(file).toLowerCase()) ||
+      dirname(dirname(file)) !== localCampaignRoot() || directPath(file) !== file) {
+    throw new Error('Configuration locale des dés invalide.');
+  }
+  const source = readFileSync(file, 'utf8');
+  const current = readDiceConfig(file);
+  if (!current || current.campaignId !== config.campaignId || current.applicationId !== config.applicationId ||
+      current.guildId !== config.guildId || current.tokenEnv !== config.tokenEnv || current.channelId !== config.channelId) {
+    throw new Error('Le profil des dés a changé. Relance la régie.');
+  }
+  const profile = canonicalCampaign(JSON.parse(source.replace(/^\uFEFF/, '')));
+  profile.channels.text.dice = channelId;
+  writeProfile(resolve(dirname(file), campaignFileName), profile, () => {
+    if (resolveCampaignProfile(path) !== file || readFileSync(file, 'utf8') !== source) {
+      throw new Error('Le profil a été modifié. Actualise la régie.');
+    }
+  });
 }
 
 const errorCode = (error: unknown) => (error as { code?: unknown } | null)?.code;
@@ -43,7 +73,7 @@ const route = (guildId: string, channelId: string) => guildId + ':' + channelId;
 const typeFrom = (value: string) => rollTypes.find(type => type === value);
 const noMentions = { parse: [] as [] };
 
-export async function publishPanel(channel: TextChannel, config: DiceCampaign) {
+export async function publishPanel(channel: TextChannel, config: DiceDestination, moveToLatest = false) {
   const state = panelState(config.campaignId, config.applicationId, config.channelId);
   const isPanel = (message: Message) => message.author.id === config.applicationId &&
     message.components.some(row => 'components' in row &&
@@ -65,12 +95,32 @@ export async function publishPanel(channel: TextChannel, config: DiceCampaign) {
     } while (!panel && before !== undefined);
   }
   if (!panel) panel = (await channel.messages.fetch({ limit: 50 })).find(isPanel);
+  const previous = panel;
   const payload = panelPayload();
-  panel = panel ? await panel.edit(payload) :
-    await channel.send({ ...payload, nonce: config.channelId, enforceNonce: true });
-  state.save(panel.id);
-  if (!panel.pinned && channel.guild.members.me?.permissionsIn(channel).has(PermissionFlagsBits.PinMessages)) {
-    await panel.pin().catch(() => console.warn('Le panneau Knight est publié. Épinglage indisponible.'));
+  panel = previous && !moveToLatest ? await previous.edit(payload) : await channel.send({
+    ...payload, nonce: moveToLatest ? randomUUID().replaceAll('-', '').slice(0, 24) : config.channelId, enforceNonce: true,
+  });
+  try { state.save(panel.id); }
+  catch (error) {
+    if (previous?.id !== panel.id) await panel.edit({
+      content: 'Publication du panneau annulée.', embeds: [], components: [],
+    }).catch(() => undefined);
+    throw error;
+  }
+  const canPin = channel.guild.members.me?.permissionsIn(channel).has(PermissionFlagsBits.PinMessages);
+  let pinned = panel.pinned;
+  if (!pinned && canPin) {
+    pinned = await panel.pin().then(() => true).catch(() => {
+      console.warn('Le panneau Knight est publié. Épinglage indisponible.');
+      return false;
+    });
+  }
+  if (previous && previous.id !== panel.id) {
+    await previous.edit({ content: '[Ouvrir le nouveau panneau de dés](' + panel.url + ')',
+      embeds: [], components: [], allowedMentions: noMentions }).catch(error => {
+      if (errorCode(error) !== RESTJSONErrorCodes.UnknownMessage) console.warn('Ancien panneau Knight toujours visible.');
+    });
+    if (pinned && previous.pinned && canPin) await previous.unpin().catch(() => undefined);
   }
   return panel.url;
 }
@@ -116,7 +166,6 @@ async function answer(interaction: RollInteraction, config: DiceCampaign, type: 
 
 export function listenToDice(client: Client, configs: DiceCampaign[], activeSession: (campaign: string) => string | null,
   applicationDice: Map<number, string>, panels: Map<string, string>, channelDice = new Map<string, Map<number, string>>()) {
-  const routes = new Map(configs.map(config => [route(config.guildId, config.channelId), config]));
   const guilds = new Set(configs.map(config => config.guildId));
   client.on(Events.InteractionCreate, async interaction => {
     if (!interaction.guildId || !interaction.channelId || !guilds.has(interaction.guildId)) return;
@@ -124,17 +173,25 @@ export function listenToDice(client: Client, configs: DiceCampaign[], activeSess
     const action = interaction.isButton() || interaction.isModalSubmit() ? interaction.customId : undefined;
     if (!action?.startsWith(prefix) && command !== 'aide' && !(command && slashRolls.has(command))) return;
     const key = route(interaction.guildId, interaction.channelId);
-    const config = routes.get(key);
+    const destinations = configs.filter(config => config.guildId === interaction.guildId && config.channelId === interaction.channelId);
+    const config = destinations.length === 1 ? destinations[0] : undefined;
     if (!config || client.user?.id !== config.applicationId) {
-      if (interaction.isChatInputCommand() && interaction.commandGuildId === interaction.guildId) {
-        await interaction.reply({ content: 'Utilise les commandes Knight dans le salon des jets configuré.',
+      if ((interaction.isButton() || interaction.isModalSubmit()) && action?.startsWith(prefix) ||
+          interaction.isChatInputCommand() && interaction.commandGuildId === interaction.guildId) {
+        await interaction.reply({ content: 'Les jets Knight sont disponibles dans le salon configuré dans la régie.',
           flags: MessageFlags.Ephemeral }).catch(() => undefined);
       }
       return;
     }
-    const emojis = new Map([...applicationDice, ...(channelDice.get(key) ?? [])]);
+    const emojis = new Map([...applicationDice, ...(channelDice.get(config.campaignId) ?? [])]);
     try {
       if (interaction.isButton()) {
+        const activePanel = panels.get(key);
+        if (activePanel && interaction.message.url !== activePanel) {
+          await interaction.reply({ content: '[Ouvrir le panneau de dés actuel](' + activePanel + ')',
+            flags: MessageFlags.Ephemeral });
+          return;
+        }
         const selected = interaction.customId.slice(prefix.length);
         const type = typeFrom(selected);
         if (type) await interaction.showModal(modal(type));
@@ -164,14 +221,16 @@ export function listenToDice(client: Client, configs: DiceCampaign[], activeSess
   });
 }
 
-export function startDiceBots(paths: Iterable<string>, activeSession: (campaign: string) => string | null) {
+export function startDiceBots(paths: Iterable<string>, activeSession: (campaign: string) => string | null, connect = true) {
   const groups = new Map<string, DiceCampaign[]>();
+  const configured = new Map<string, { path: string; config: DiceCampaign }>();
   for (const path of paths) {
     try {
       const config = readDiceConfig(path);
       if (!config) continue;
       const group = groups.get(config.applicationId) ?? [];
-      if (group.some(item => item.channelId === config.channelId || item.tokenEnv !== config.tokenEnv)) {
+      configured.set(config.campaignId, { path, config });
+      if (group.some(item => item.tokenEnv !== config.tokenEnv)) {
         console.warn('Configuration des dés Knight en conflit pour ' + config.campaignId + '.');
         continue;
       }
@@ -179,8 +238,59 @@ export function startDiceBots(paths: Iterable<string>, activeSession: (campaign:
       groups.set(config.applicationId, group);
     } catch { console.warn('Configuration des dés ignorée. Vérifie la section dice du profil de campagne.'); }
   }
-  const clients: Client[] = [];
-  for (const configs of groups.values()) {
+  const clients = new Map<string, { client: Client; panels: Map<string, string> }>();
+  const publishing = new Map<string, { operation: Promise<string>; moveToLatest: boolean }>();
+  function settings(campaign: string) {
+    const entry = configured.get(campaign);
+    if (!entry) throw new Error('Cette campagne ne dispose pas d’un lanceur de dés.');
+    const runtime = clients.get(entry.config.applicationId);
+    if (!runtime?.client.isReady() || runtime.client.user.id !== entry.config.applicationId ||
+        !groups.get(entry.config.applicationId)?.includes(entry.config)) {
+      throw new Error('Le bot des dés est hors ligne. Vérifie sa connexion Discord.');
+    }
+    return { ...entry, ...runtime, client: runtime.client };
+  }
+  async function textChannel(client: Client, config: DiceCampaign, id: string) {
+    if (!snowflake.test(id)) throw new Error('Choisis un salon textuel.');
+    const channel = await client.channels.fetch(id, { force: true }).catch(() => null);
+    if (channel?.type !== ChannelType.GuildText || channel.guildId !== config.guildId ||
+        !channel.guild.members.me?.permissionsIn(channel).has(PermissionFlagsBits.ViewChannel)) {
+      throw new Error('Le bot ne voit pas ce salon textuel dans le serveur de la campagne.');
+    }
+    return channel;
+  }
+  function checkDestination(config: DiceCampaign, id: string) {
+    if (groups.get(config.applicationId)?.some(other => other !== config && other.channelId === id)) {
+      throw new Error('Ce salon est déjà utilisé par une autre campagne de ce bot.');
+    }
+  }
+  async function republish(campaign: string, expectedChannel?: string) {
+    const { config, client, panels } = settings(campaign);
+    const channelId = config.channelId;
+    if (!channelId) throw new Error('Enregistre d’abord un salon pour les jets.');
+    if (expectedChannel !== undefined && expectedChannel !== channelId) throw new Error('Le salon des jets a changé. Actualise la régie.');
+    checkDestination(config, channelId);
+    const moveToLatest = expectedChannel !== undefined;
+    const previous = publishing.get(campaign);
+    if (previous) {
+      if (!moveToLatest || previous.moveToLatest) return previous.operation;
+      await previous.operation.catch(() => undefined);
+      return republish(campaign, expectedChannel);
+    }
+    const operation = (async () => {
+      const channel = await textChannel(client, config, channelId);
+      if (!channel.guild.members.me?.permissionsIn(channel).has([
+        PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory,
+      ])) throw new Error('Autorise le bot à envoyer des messages, intégrer des liens et lire l’historique dans ce salon.');
+      const url = await publishPanel(channel, { ...config, channelId }, moveToLatest);
+      panels.set(route(config.guildId, channelId), url);
+      return url;
+    })();
+    publishing.set(campaign, { operation, moveToLatest });
+    try { return await operation; }
+    finally { publishing.delete(campaign); }
+  }
+  for (const configs of connect ? groups.values() : []) {
     const { tokenEnv, applicationId } = configs[0];
     let token: string | undefined;
     try { token = discordToken(tokenEnv); }
@@ -190,7 +300,7 @@ export function startDiceBots(paths: Iterable<string>, activeSession: (campaign:
     const emojis = new Map<number, string>();
     const panels = new Map<string, string>();
     const channelDice = new Map<string, Map<number, string>>();
-    clients.push(client);
+    clients.set(applicationId, { client, panels });
     listenToDice(client, configs, activeSession, emojis, panels, channelDice);
     client.on(Events.Error, () => console.warn('Connexion du bot de dés interrompue.'));
     client.once(Events.ClientReady, async ready => {
@@ -207,11 +317,7 @@ export function startDiceBots(paths: Iterable<string>, activeSession: (campaign:
           const guild = await ready.guilds.fetch(id);
           for (const command of commands) await guild.commands.create(command);
         }),
-        ...configs.map(async config => {
-          const channel = await ready.channels.fetch(config.channelId);
-          if (channel?.type !== ChannelType.GuildText || channel.guildId !== config.guildId) throw new Error('Salon de dés invalide.');
-          panels.set(route(config.guildId, channel.id), await publishPanel(channel, config));
-        }),
+        ...configs.filter(config => config.channelId).map(config => republish(config.campaignId)),
         ...configs.filter(config => config.emojiIds.size).map(async config => {
           await application.catch(() => undefined);
           const guild = await ready.guilds.fetch(config.guildId);
@@ -221,7 +327,7 @@ export function startDiceBots(paths: Iterable<string>, activeSession: (campaign:
             const emoji = ready.application.emojis.cache.get(id) ?? guildEmojis.get(id);
             if (emoji && emoji.available !== false) configured.set(face, emoji.toString());
           }
-          channelDice.set(route(config.guildId, config.channelId), configured);
+          channelDice.set(config.campaignId, configured);
         }),
         application,
       ];
@@ -235,5 +341,37 @@ export function startDiceBots(paths: Iterable<string>, activeSession: (campaign:
       client.destroy();
     });
   }
-  return () => { for (const client of clients) client.destroy(); };
+  return {
+    view(campaign: string) {
+      const config = configured.get(campaign)?.config;
+      if (!config) return null;
+      const { system, botName, channelId } = config;
+      return { system, botName, channelId };
+    },
+    async channels(campaign: string) {
+      const { config, client } = settings(campaign);
+      const guild = await client.guilds.fetch(config.guildId).catch(() => null);
+      if (!guild) throw new Error('Le bot ne peut pas accéder au serveur de la campagne.');
+      const channels = await guild.channels.fetch().catch(() => null);
+      if (!channels) throw new Error('Impossible de récupérer les salons Discord.');
+      return [...channels.values()].flatMap(channel =>
+        channel?.type === ChannelType.GuildText &&
+        guild.members.me?.permissionsIn(channel).has(PermissionFlagsBits.ViewChannel)
+          ? [{ id: channel.id, name: channel.name, category: channel.parent?.name ?? '' }] : []);
+    },
+    async changeChannel(campaign: string, id: string, expectedChannel: string | null) {
+      const { config, client, path } = settings(campaign);
+      const channel = await textChannel(client, config, id);
+      if (publishing.has(campaign)) throw new Error('Une publication est déjà en cours.');
+      if (config.channelId !== expectedChannel) throw new Error('Le salon des jets a changé. Actualise la régie.');
+      checkDestination(config, channel.id);
+      if (config.channelId !== channel.id) {
+        saveDiceChannel(path, config, channel.id);
+        config.channelId = channel.id;
+      }
+      return { channelId: channel.id };
+    },
+    republish,
+    stop() { for (const { client } of clients.values()) client.destroy(); },
+  };
 }

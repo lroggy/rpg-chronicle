@@ -56,6 +56,10 @@ function workspacePages(origin, focusDashboard) {
     const target = URL.parse(url);
     if (isPage(target)) open(target);
     else if (localUrl(target) && target.pathname === '/') focusDashboard();
+    else if (target?.origin === 'https://discord.com' && !target.username && !target.password &&
+        !target.search && !target.hash && /^\/channels\/(?:\d{17,20}\/){2}\d{17,20}$/.test(target.pathname)) {
+      void shell.openExternal(target.href).catch(() => {});
+    }
     return { action: 'deny' };
   }
 

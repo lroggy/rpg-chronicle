@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from quality import choose_retry, flags
-from settings import Vocabulary, decoder_settings, limit_hints, vocabulary_for
+from settings import Vocabulary, campaign_profile_path, decoder_settings, limit_hints, vocabulary_for
 from transcribe import join_sentence_fragments, split_on_silence, transcribe_session
 
 
@@ -22,6 +22,18 @@ def fake_model():
 
 
 class TranscriptionTest(unittest.TestCase):
+    def test_campaign_profile_accepts_legacy_command_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            old = root / "voice.json"
+            current = root / "campaign.json"
+            old.write_text("{}", encoding="utf-8")
+            self.assertEqual(campaign_profile_path(current), old)
+            current.write_text("{}", encoding="utf-8")
+            self.assertEqual(campaign_profile_path(old), current)
+            old.unlink()
+            self.assertEqual(campaign_profile_path(old), current)
+
     def test_scoped_vocabulary_and_token_budget(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

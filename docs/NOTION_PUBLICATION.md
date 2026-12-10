@@ -2,7 +2,7 @@
 
 Créer une connexion interne Notion avec les droits de lecture, d’insertion et de mise à jour. Donner à cette connexion accès à la base destinée aux joueurs. Ajouter une propriété **RPG Chronicle ID** de type **Texte** à la source de données. Le nom de la colonne titre se configure séparément. Récupérer l’identifiant de la source de données, qui peut différer de l’identifiant de la base. [Documentation Notion](https://developers.notion.com/reference/query-a-data-source)
 
-Dans le profil local `local/campaigns/<campagne>/voice.json`, ajouter un bloc `notion` comme dans cet exemple fictif.
+Dans le profil local `local/campaigns/<campagne>/campaign.json`, ajouter un bloc `notion` comme dans cet exemple fictif.
 
 ```json
 {

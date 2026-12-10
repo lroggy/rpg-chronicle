@@ -2,20 +2,20 @@
 
 Dans le chat du salon vocal, le responsable clique sur **Terminer**. Le bot ferme les pistes, quitte le vocal et lance sur le PC l’export puis la transcription. Le chat annonce la disponibilité du dialogue. Ouvrir le fichier local `data/<campagne>/<session>/transcript.txt` pour lire les répliques horodatées. Pour les nouvelles prises, le bot ajoute aux identifiants les noms visibles pendant la capture lorsqu’ils sont disponibles. Le contenu du dialogue reste sur le PC.
 
-Pendant la prise, **Pistes à enregistrer** affiche le poids des données et le temps cumulé au-dessus d’un seuil sonore. **Audio reçu** signale des paquets récents. **Son détecté** indique que le niveau reçu a franchi le seuil. La mesure utilise le niveau RMS de l’audio décodé dans un worker séparé. Le seuil par défaut est de −45 dBFS. Pour le changer, renseigne `voiceActivityThresholdDb` dans le profil `voice.json` de la campagne, puis rouvre la prise. Un bruit assez fort contribue au compteur.
+Pendant la prise, **Pistes à enregistrer** affiche le poids des données et le temps cumulé au-dessus d’un seuil sonore. **Audio reçu** signale des paquets récents. **Son détecté** indique que le niveau reçu a franchi le seuil. La mesure utilise le niveau RMS de l’audio décodé dans un worker séparé. Le seuil par défaut est de −45 dBFS. Pour le changer, renseigne `voiceActivityThresholdDb` dans le profil `campaign.json` de la campagne, puis rouvre la prise. Un bruit assez fort contribue au compteur.
 
 Le camembert répartit le total de ces durées entre les joueurs, avec la durée et le pourcentage de chacun. Deux pistes simultanément au-dessus du seuil accumulent chacune du temps. Le cumul d’un joueur reste visible après son départ. Les bots sont exclus du graphique. L’option **Inclure le MJ** ajoute les comptes configurés avec le rôle `mj`. Le disque reste gris tant que les pistes affichées n’ont aucun son au-dessus du seuil.
 
 Si le traitement échoue, les pistes restent disponibles. Consulter le diagnostic dans le terminal, corriger la cause et cliquer sur **Relancer le traitement** dans le même chat. Le responsable peut le faire après avoir quitté le vocal. Si le bot a été arrêté depuis l’échec, relancer toute la chaîne depuis la racine du dépôt avec l’identifiant du dossier de session.
 
 ```text
-corepack yarn voice process local/campaigns/essai.json ID-DE-SESSION
+corepack yarn voice process local/campaigns/essai/campaign.json ID-DE-SESSION
 ```
 
 La commande vérifie la clôture dans le journal de la session. Si les WAV sont déjà exportés, la commande Python suivante permet aussi de recalculer uniquement le JSON.
 
 ```powershell
-.venv\Scripts\python.exe transcription/transcribe.py local/campaigns/essai.json ID-DE-SESSION
+.venv\Scripts\python.exe transcription/transcribe.py local/campaigns/essai/campaign.json ID-DE-SESSION
 ```
 
 Le résultat est enregistré dans `data/<campagne>/<session>/transcript.json`. Les temps sont exprimés en millisecondes depuis le début de la session. Chaque segment porte l'identifiant Discord de sa piste. Les segments de locuteurs différents peuvent se chevaucher. Une relance remplace le JSON après traitement de toutes les pistes. Les fichiers sources restent disponibles.
@@ -63,7 +63,7 @@ Les [mesures comparatives du 7 décembre](TRANSCRIPTION_QUALITY.md) décrivent l
 Chaque fichier peut contenir `lexicon` pour le catalogue, `hotwords` pour une courte liste de termes attendus à l’oral et `aliases` pour les variantes constatées. Les indices explicites sont assemblés dans l’ordre séance, campagne, système, jusqu’au budget mesuré par le tokenizer. Un catalogue de plusieurs centaines de noms sert au diagnostic et reste hors du prompt. Les termes ordinaires, les expressions orales et les mots anglais restent tels que le moteur les restitue.
 
 - **Système de jeu** · `profiles/systems/<système>/transcription-lexicon.json` et son complément local `local/systems/<système>/transcription-lexicon.json`.
-- **Campagne** · `local/campaigns/<campagne>/transcription-lexicon.json` et le profil privé `voice.json`.
+- **Campagne** · `local/campaigns/<campagne>/transcription-lexicon.json` et le profil privé `campaign.json`.
 - **Séance** · `data/<campagne>/<séance>/transcription-lexicon.json`. Y placer uniquement les indices pertinents à cette partie, sans recopier la légende ou le texte à transcrire.
 - **Français général** · `local/transcription-lexicon.json`, pour les variantes de diagnostic communes.
 
@@ -74,7 +74,7 @@ Les alias ne remplacent aucun mot dans le texte. Par défaut, ils sont consigné
 Après la transcription, démarrer Ollama en mode local avec OLLAMA_NO_CLOUD=1, puis lancer depuis la racine :
 
 ```text
-corepack yarn voice chronicle local/campaigns/essai.json ID-DE-SESSION
+corepack yarn voice chronicle local/campaigns/essai/campaign.json ID-DE-SESSION
 ```
 
 Configurer chronicle.model avec un modèle installé dans Ollama, chronicle.port avec le port local (11434 par défaut), et chronicle.voiceFile avec le nom du profil de voix destiné aux joueurs, placé directement dans local/campaigns/<campagne>/. Sur le poste de test, la distribution portable écoute sur le port 11435 et utilise models/ollama. Pour la redémarrer dans PowerShell :
@@ -116,7 +116,7 @@ Lors d’une nouvelle transcription, le worker recolle aussi les fragments d’u
 
 ### Afficher les personnages et les PNJ
 
-Crée `local/campaigns/<campagne>/participants.json` à partir de [l’exemple](../profiles/generique/participants.example.json), y compris pour le profil `generique` si nécessaire. Chaque clé est l’identifiant Discord du compte, entre guillemets. Pour le rôle `joueur`, indique les noms dans `characters`. La régie les propose à la relecture. Si `defaultCharacter` désigne un nom de la liste, la régie l’affiche par défaut. Sans ce réglage, elle affiche la liste des noms. Le rôle `mj` affiche « MJ » tant que le personnage de la réplique reste à préciser. Les comptes absents du fichier gardent le libellé de leur piste.
+Renseigne la section `participants` du fichier `campaign.json` à partir de [l’exemple](CAMPAIGNS.md), y compris pour le profil `generique` si nécessaire. Chaque clé est l’identifiant Discord du compte, entre guillemets. Pour le rôle `joueur`, indique les noms dans `characters`. La régie les propose à la relecture. Si `defaultCharacter` désigne un nom de la liste, la régie l’affiche par défaut. Sans ce réglage, elle affiche la liste des noms. Le rôle `mj` affiche « MJ » tant que le personnage de la réplique reste à préciser. Les comptes absents du fichier gardent le libellé de leur piste.
 
 Dans **Relire et corriger**, sélectionne une réplique puis utilise **Personnage ou PNJ de cette réplique**. Efface le champ et enregistre pour rétablir le nom par défaut. L’attribution est propre à la réplique. Le dialogue texte téléchargé depuis la régie reprend le nom choisi et sépare deux personnages qui partagent le même micro. Le fichier source conserve les identifiants pour retrouver l’audio. Une relance qui modifie les segments peut nécessiter de refaire leurs attributions.
 

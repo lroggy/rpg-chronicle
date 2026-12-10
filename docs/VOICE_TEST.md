@@ -4,7 +4,7 @@
 
 Créer une application Discord dédiée, ajouter son bot au serveur de test et lui accorder Voir le salon, Se connecter et Envoyer des messages dans le chat du salon vocal. Les boutons utilisent ce chat. Activer le mode développeur de Discord pour copier les identifiants. Le responsable doit lui-même rejoindre le vocal. Utiliser un salon privé avec deux personnes et le bot de test comme seuls participants.
 
-Créer `local/campaigns/essai/voice.json` avec `campaign` réglé sur `essai` et `tokenEnv` sur `RPG_DISCORD_TOKEN_EXAMPLE`. Renseigner applicationId, guildId, channelId et operatorId par les ID de l'application, du serveur, du salon vocal et du compte responsable. Le champ campaign détermine le sous-dossier privé sous data/. Renseigner RPG_DISCORD_TOKEN_EXAMPLE dans .env à la racine du dépôt. Garder la valeur sur la machine.
+Créer `local/campaigns/essai/campaign.json` d’après l’[exemple de configuration](CAMPAIGNS.md), avec `campaign` réglé sur `essai`. Renseigner le serveur, le responsable, le bot et les salons vocaux autorisés. Le champ `campaign` détermine le sous-dossier privé dans `data/`. Renseigner dans `.env` le jeton référencé par `tokenEnv`.
 
 ```text
 corepack yarn install --immutable
@@ -22,7 +22,7 @@ Depuis le bilan, utilise **Relire et corriger**, **Texte brut**, **Texte corrig�
 
 Relance **RPG-Chronicle.cmd**, puis déplie le bloc **Ambiance** dans la régie de bureau. Le navigateur à un onglet s’ouvre sur YouTube. Tu peux te connecter directement sur le site. Le profil de navigation persiste dans `local/ambiance-browser`. [Navigateurs compatibles avec la connexion Google](https://support.google.com/accounts/answer/7675428?hl=fr)
 
-Pour ajouter des favoris à une campagne, place `musiques.json` à côté de son `voice.json` dans `local/campaigns`. La régie accepte aussi `musique.json`. Un dossier a un `label` et une liste `children` qui peut contenir des sous-dossiers ou des musiques. Une musique a un `label` et une `url` web en HTTPS. La colonne de gauche s’actualise au changement de campagne. Après avoir édité le fichier, clique sur **Actualiser**. Un clic sur le nom d’une musique ouvre sa page dans le navigateur intégré.
+Pour ajouter des favoris à une campagne, place `musiques.json` à côté de son `campaign.json` dans `local/campaigns`. La régie accepte aussi `musique.json`. Un dossier a un `label` et une liste `children` qui peut contenir des sous-dossiers ou des musiques. Une musique a un `label` et une `url` web en HTTPS. La colonne de gauche s’actualise au changement de campagne. Après avoir édité le fichier, clique sur **Actualiser**. Un clic sur le nom d’une musique ouvre sa page dans le navigateur intégré.
 
 Colle le lien d’un morceau Suno, une page Notion avec un bloc audio ou une URL audio directe dans la barre d’adresse. Pour Notion, préfère le lien de la page si celui du fichier expire. Connecte-toi au site dans l’onglet si nécessaire. Les liens Spotify s’ouvrent aussi dans l’onglet. La lecture dépend notamment de la disponibilité de Widevine pour les pistes protégées. [Lecteur web Spotify](https://support.spotify.com/fr/article/web-player-help/) · [Fichiers audio dans Notion](https://www.notion.com/help/images-files-and-media)
 
@@ -86,7 +86,7 @@ Sous Windows, **RPG-Chronicle.cmd** ouvre la régie dans le navigateur par défa
 corepack yarn voice panel
 ```
 
-Choisir la campagne et le salon puis **Rejoindre**. Le bot arrive en pause. Le menu présente les salons vocaux autorisés sur le serveur et accessibles au bot. Le champ existant `channelId` désigne le premier salon autorisé. Pour en proposer d’autres, ajouter leurs identifiants dans le tableau facultatif `channelIds` de la configuration locale.
+Choisir la campagne et le salon puis **Rejoindre**. Le bot arrive en pause. Le menu présente les salons vocaux autorisés sur le serveur et accessibles au bot. Ajouter leurs identifiants à la liste `channels.voice` de la configuration locale.
 
 Quand le responsable est présent en vocal et que les accords sont réunis, cliquer sur **Enregistrer**. La durée exclut les pauses. Pour chaque personne présente, la régie montre les données audio reçues depuis le début de la prise, en Kio, et signale une activité récente. Les arrivées et les départs ordinaires laissent la prise active. **Terminer et quitter** ferme les pistes, libère le salon et lance la transcription si de l’audio a été reçu. Garder la fenêtre de lancement ouverte pendant le traitement. Fermer uniquement l’onglet laisse la régie fonctionner. Le lien affiché dans la fenêtre de lancement permet de le rouvrir.
 

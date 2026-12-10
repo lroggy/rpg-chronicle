@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Profils de campagne consolidés dans `campaign.json`, avec salons vocaux et textuels, bots, dés et participants.
+
 - Transcription locale avec contexte borné, reprise des passages suspects et conservation des sorties Whisper brutes.
 
 - Réserve de 1,5 s pour la diffusion Discord, fondu progressif en cas d’épuisement et diagnostic dans la régie.

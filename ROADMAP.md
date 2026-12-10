@@ -52,6 +52,7 @@ La régie permet de rechercher des mots-clés dans les comptes-rendus factuels v
 
 - [x] Implémenter les tests de caractéristiques, dégâts, violence et dés libres, avec un historique privé par campagne.
 - [x] Publier le panneau Discord, vérifier sa réutilisation au redémarrage et installer les emojis à cadre argenté. [Activation et critères de recette](docs/KNIGHT_DICE.md)
+- [x] Choisir le salon et republier le panneau depuis la régie.
 - [ ] Vérifier les lancers simultanés avec deux joueurs sur le serveur Discord.
 
 ## À étudier

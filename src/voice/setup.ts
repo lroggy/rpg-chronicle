@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { discordToken, discordTokensPath, genericProfilePath, storedDiscordTokens } from './config.js';
+import { campaignDirectory, campaignFileName, canonicalCampaign, existingCampaignProfile, jsonProfile, writeProfile } from '../campaign/profile.js';
+import { campaignParticipants } from './participants.js';
 
 type Input = { campaign?: unknown; displayName?: unknown; guildId?: unknown; channelId?: unknown;
   operatorId?: unknown; applicationId?: unknown; niloApplicationId?: unknown; botName?: unknown; token?: unknown; discordBot?: unknown };
@@ -16,27 +17,21 @@ function discordId(value: unknown) {
   return value.trim();
 }
 
-function saveLocal(path: string, value: object) {
-  const temporary = resolve(dirname(path), randomUUID() + '.tmp');
-  try {
-    writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-    renameSync(temporary, path);
-  } finally { rmSync(temporary, { force: true }); }
-}
-
 export function saveCampaignSetup(input: Input) {
   const campaign = label(input?.campaign, 41);
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign)) throw new Error('Utilise un identifiant de campagne comme ma-campagne.');
   const generic = campaign === 'generique';
   const bot = generic ? 'nilo' : input.discordBot;
   if (bot !== 'nilo' && bot !== 'campaign') throw new Error('Choisis le bot.');
-  const folder = resolve('local', 'campaigns', campaign);
-  const file = resolve(folder, 'voice.json');
+  const folder = campaignDirectory(campaign);
+  const file = resolve(folder, campaignFileName);
   for (const dir of [resolve('local'), resolve('local', 'campaigns'), folder, file]) {
     if (existsSync(dir) && realpathSync(dir) !== dir) throw new Error('Configuration indirecte.');
   }
-  if (!generic && existsSync(file)) throw new Error('Cette campagne existe déjà.');
-  const defaults = generic ? JSON.parse(readFileSync(existsSync(file) ? file : genericProfilePath, 'utf8').replace(/^\uFEFF/, '')) : {};
+  const existing = existingCampaignProfile(folder);
+  if (!generic && existing) throw new Error('Cette campagne existe déjà.');
+  const previous = generic ? jsonProfile(existing ?? genericProfilePath) : {};
+  const defaults = canonicalCampaign(previous);
   const tokenEnv = bot === 'nilo' ? 'RPG_DISCORD_TOKEN_GENERIC' : 'RPG_DISCORD_TOKEN_CAMPAGNE_' + campaign.toUpperCase().replaceAll('-', '_');
   const token = label(input.token ?? '', 256);
   if (token && !/^[\w.-]+$/.test(token)) throw new Error('Format de jeton Discord invalide.');
@@ -52,13 +47,15 @@ export function saveCampaignSetup(input: Input) {
   };
   const config = {
     ...defaults, campaign, displayName: generic ? 'Session générique' : label(input.displayName, 80),
-    guildId: discordId(input.guildId), channelId: discordId(input.channelId), operatorId: discordId(input.operatorId),
+    guildId: discordId(input.guildId), operatorId: discordId(input.operatorId),
+    channels: { ...defaults.channels, voice: [...new Set([discordId(input.channelId), ...(previous.channelIds ?? defaults.channels.voice.slice(1))])] },
+    participants: previous.participants ?? Object.fromEntries(campaignParticipants(campaign)),
     ...(niloApplicationId ? { niloApplicationId } : {}),
     ...(generic && defaults.bots !== undefined ? {} : { bots, defaultBot: bot }),
   };
   if (!config.displayName) throw new Error('Indique le nom de la campagne.');
   mkdirSync(folder, { recursive: true });
-  if (token) saveLocal(discordTokensPath(), { ...storedDiscordTokens(), [tokenEnv]: token });
-  saveLocal(file, config);
+  if (token) writeProfile(discordTokensPath(), { ...storedDiscordTokens(), [tokenEnv]: token });
+  writeProfile(file, config);
   return { campaign, file };
 }

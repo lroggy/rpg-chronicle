@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { genericProfilePath } from './config.js';
+import { resolveCampaignProfile } from '../campaign/profile.js';
 
 function term(value: unknown, optional = false) {
   const clean = typeof value === 'string' ? value.trim() : null;
@@ -16,7 +17,7 @@ const spelling = (value: string) => value.normalize('NFKC').toLowerCase().replac
 
 export function addCampaignTerm(path: string, campaign: string, input: { word: unknown; alias?: unknown; scope?: string }) {
   const root = resolve('local');
-  const profile = resolve(path);
+  const profile = resolveCampaignProfile(path);
   const local = relative(root, profile);
   const isLocal = local && !isAbsolute(local) && local !== '..' && !local.startsWith('..' + sep);
   if ((!isLocal && profile !== genericProfilePath) ||

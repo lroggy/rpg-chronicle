@@ -1326,7 +1326,7 @@ test('la régie crée des campagnes, fixe Nilo sur le profil générique et prot
       const data={campaign:'aurore',displayName:'Aurore',discordBot:'campaign',applicationId:'10000000000000004',botName:'Barde',token:'fictif-dedie'};
       assert.equal((await setup(data)).status,200);
       assert.equal((await setup(data)).status,409);
-      const path='local/campaigns/aurore/voice.json';
+      const path='local/campaigns/aurore/campaign.json';
       assert.equal(discordToken(readVoiceConfig(path).tokenEnv),'fictif-dedie');
       assert.doesNotMatch(readFileSync(path,'utf8'),/fictif-dedie/);
       assert.equal((await select('nilo')).status,200);
@@ -1364,7 +1364,7 @@ test('la régie liste les bots nommés du profil et sélectionne uniquement ceux
       vigie:{name:'Vigie',applicationId:'10000000000000002',tokenEnv:'RPG_DISCORD_TOKEN_VIGIE'}
     };
     for (const [campaign,config] of Object.entries({
-      bois:{bots,defaultBot:'ni'}, mer:{bots:{ni:bots.ni}},
+      bois:{bots,defaultBot:'ni',guildId:'10000000000000004',dice:{system:'knight',bot:'ronce'}}, mer:{bots:{ni:bots.ni}},
     })) {
       mkdirSync(root+'/'+campaign,{recursive:true});
       writeFileSync(root+'/'+campaign+'/voice.json',JSON.stringify({campaign,channelId:'10000000000000003',...config}));
@@ -1377,6 +1377,10 @@ test('la régie liste les bots nommés du profil et sélectionne uniquement ceux
       let state=await (await fetch(origin+'/state')).json();
       const bois=state.campaigns.find(c=>c.id==='bois');
       assert.equal(bois.bot,'Nilo');
+      assert.deepEqual(state.dice,{system:'knight',botName:'Ronce',channelId:null});
+      const publish=origin+'/dice/panel?campaign=bois&channel=10000000000000005';
+      assert.equal((await fetch(publish,{method:'POST',headers:{origin:'https://example.test'}})).status,404);
+      assert.equal((await fetch(origin+'/dice/channels?campaign=mer')).status,409);
       assert.deepEqual(bois.botChoices,[{id:'ni',label:'Nilo'},{id:'ronce',label:'Ronce'},{id:'vigie',label:'Vigie'}]);
       assert.equal((await action('select-bot','bois','vigie')).status,200);
       state=await (await fetch(origin+'/state')).json();
@@ -1385,9 +1389,49 @@ test('la régie liste les bots nommés du profil et sélectionne uniquement ceux
       assert.equal(readVoiceConfig(root+'/bois/voice.json','vigie').channelId,'10000000000000003');
       assert.equal((await action('select','mer')).status,200);
       assert.equal((await action('select-bot','mer','vigie')).status,409);
+      assert.equal((await fetch(publish,{method:'POST',headers:{origin}})).status,409);
+      assert.equal((await (await fetch(origin+'/state')).json()).dice,null);
       assert.deepEqual((await (await fetch(origin+'/state')).json()).campaigns.find(c=>c.id==='mer').botChoices,
         [{id:'ni',label:'Nilo'}]);
     } finally {server.close();server.closeAllConnections()}
+  `,directory()]);
+});
+
+test('la migration regroupe salons et participants en conservant les anciens accès', () => {
+  run(['--input-type=module','-e', `
+    import assert from 'node:assert/strict';
+    import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
+    import {migrateCampaigns} from './dist/campaign/migrate.js';
+    import {readVoiceConfig} from './dist/voice/config.js';
+    import {campaignParticipants,saveParticipant} from './dist/voice/participants.js';
+    import {readDiceConfig} from './dist/dice/discord.js';
+    process.chdir(process.argv[1]);
+    const root='local/campaigns/aube';
+    const [voice,other,text,user,bot]=Array.from({length:5},(_,i)=>'1000000000000000'+(i+1));
+    const legacy={campaign:'aube',guildId:voice,operatorId:user,applicationId:bot,tokenEnv:'RPG_DISCORD_TOKEN_FIXTURE',
+      channelId:voice,channelIds:[voice,other],dice:{system:'knight',channelId:text,installEmojis:true},
+      transcription:{language:'fr'},chronicle:{model:'fixture'}};
+    const members={[user]:{role:'joueur',characters:['Ronce','Aube'],defaultCharacter:'Aube'}};
+    mkdirSync(root,{recursive:true});
+    writeFileSync(root+'/voice.json',JSON.stringify(legacy));
+    writeFileSync(root+'/participants.json',JSON.stringify(members));
+    const applied=migrateCampaigns();
+    assert.deepEqual(applied.migrated,['aube']);
+    assert.equal(existsSync(root+'/voice.json'),false);
+    assert.equal(existsSync(root+'/participants.json'),false);
+    const canonical=JSON.parse(readFileSync(root+'/campaign.json','utf8'));
+    assert.deepEqual(canonical.channels,{voice:[voice,other],text:{dice:text}});
+    assert.deepEqual(canonical.dice,{system:'knight',installEmojis:true});
+    assert.deepEqual(canonical.participants,members);
+    assert.deepEqual(canonical.transcription,legacy.transcription);
+    assert.equal(readVoiceConfig(root+'/voice.json').channelId,voice);
+    assert.equal(readDiceConfig(root+'/campaign.json').channelId,text);
+    assert.equal(campaignParticipants('aube').get(user).defaultCharacter,'Aube');
+    assert.deepEqual(JSON.parse(readFileSync(applied.archive+'/aube/voice.json','utf8')),legacy);
+    saveParticipant('aube',user,null);
+    const edited=JSON.parse(readFileSync(root+'/campaign.json','utf8'));
+    assert.deepEqual(edited,{...canonical,participants:{}});
+    assert.deepEqual(migrateCampaigns().migrated,[]);
   `,directory()]);
 });
 

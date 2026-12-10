@@ -4,19 +4,23 @@
 
 1. Sur Discord, crée un salon textuel pour les jets. Active le **Mode développeur** dans les paramètres avancés de Discord, puis fais un clic droit sur le salon et choisis **Copier l’identifiant du salon**.
 2. Vérifie que le bot choisi est installé sur le serveur et qu’il peut **Voir le salon**, **Envoyer des messages**, **Intégrer des liens** et **Voir les anciens messages** dans ce salon. Pour l’épinglage automatique, donne-lui aussi **Épingler des messages**. L’installation sur le serveur permet d’utiliser les commandes de l’application via les scopes `bot` et `applications.commands`. [Permissions Discord](https://docs.discord.com/developers/topics/permissions) · [Commandes Discord](https://docs.discord.com/developers/interactions/application-commands#authorizing-your-application)
-3. Ajoute la clé `dice` au profil privé `local/campaigns/<campagne>/voice.json`. Remplace l’identifiant d’exemple par celui du salon textuel. Le bot de dés est le bot par défaut de la campagne. Pour choisir un autre bot, ajoute `"bot": "identifiant-du-bot"` dans `dice`, avec une clé existante de `bots`.
+3. Ajoute la clé `dice` au profil privé `local/campaigns/<campagne>/campaign.json`. Ajoute aussi le salon textuel à `channels.text.dice`. Le bot de dés est le bot par défaut de la campagne. Pour choisir un autre bot, ajoute `"bot": "identifiant-du-bot"` dans `dice`, avec une clé existante de `bots`.
 
 ```json
 {
+  "channels": { "text": { "dice": "100000000000000000" } },
   "dice": {
     "system": "knight",
-    "channelId": "100000000000000000",
     "installEmojis": true
   }
 }
 ```
 
 4. Relance RPG Chronicle avec le lanceur habituel. Le bot publie **Interface tactique du Knight** dans le salon, ou réutilise le message existant. Laisse la régie tourner pour servir les boutons et les commandes, même lorsque le bot est hors vocal.
+
+Tu peux aussi renseigner le salon depuis **Gestion des dés**, sous **Capture vocale**. Cette tuile repliable apparaît pour les campagnes équipées d’un lanceur. La liste montre les salons textuels que le bot des dés peut voir sur le serveur de la campagne.
+
+Pour déplacer les jets, choisis le nouveau salon et clique sur **Enregistrer le salon**, puis sur **Republier le panneau**. L’enregistrement prend effet tout de suite et les anciens boutons indiquent que les jets se font dans le salon configuré. Chaque republication ajoute un panneau en bas du salon et laisse un lien vers celui-ci à la place du panneau précédent du même salon. Au redémarrage, la régie reprend le dernier panneau publié. Le lien affiché par la régie ouvre directement le panneau dans Discord.
 
 Pour les emojis, `installEmojis: true` crée uniquement les faces manquantes parmi les six [PNG du projet](../assets/knight-dice). Pour un import manuel dans le portail Discord, utilise `knight_d6_1`, `knight_d6_3` et `knight_d6_5` pour les faces impaires et ajoute le suffixe `_argent` aux faces paires. Ces nouveaux noms permettent aux anciens jets de continuer à afficher leurs emojis. Une table `emojiIds` peut aussi associer les faces (`"1"` à `"6"`) à des identifiants personnalisés. Les faces indisponibles s’affichent en chiffres. [Emojis d’application Discord](https://docs.discord.com/developers/resources/emoji#list-application-emojis)
 

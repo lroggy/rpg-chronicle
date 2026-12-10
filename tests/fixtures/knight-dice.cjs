@@ -4,10 +4,10 @@ const { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { test, mock } = require('node:test');
-const { Collection, Events, MessageFlags } = require('discord.js');
+const { ChannelType, Client, Collection, Events, MessageFlags } = require('discord.js');
 const { maxDice, parseRoll, roll } = require('../../dist/dice/engine.js');
 const { commands, modal, panelPayload, prefix, rollEmbeds } = require('../../dist/dice/discord-ui.js');
-const { listenToDice, publishPanel, readDiceConfig } = require('../../dist/dice/discord.js');
+const { listenToDice, publishPanel, readDiceConfig, startDiceBots } = require('../../dist/dice/discord.js');
 const { rememberRoll } = require('../../dist/dice/history.js');
 
 const user = '100000000000000001';
@@ -152,6 +152,82 @@ test('panneau restauré au redémarrage, recréé uniquement après suppression'
   messages.delete(firstId);
   assert.notEqual(await publishPanel(discord, config), first);
   assert.equal(send.mock.callCount(), 2);
+});
+
+test('choix privé du salon, changement de route et déplacement du panneau en bas du salon', async t => {
+  inTemporaryDirectory(t);
+  const tokenEnv = 'RPG_DISCORD_TOKEN_FIXTURE_DICE';
+  const before = process.env[tokenEnv];
+  process.env[tokenEnv] = 'fixture';
+  t.after(() => { if (before === undefined) delete process.env[tokenEnv]; else process.env[tokenEnv] = before; });
+  const path = join('local', 'campaigns', 'exemple', 'voice.json');
+  mkdirSync(join('local', 'campaigns', 'exemple'), { recursive: true });
+  const profile = { campaign:'exemple', guildId:guild, channelId:firstId, operatorId:user,
+    applicationId:app, tokenEnv, dice:{ system:'knight', installEmojis:true }, transcription:{ model:'fixture' } };
+  writeFileSync(path, JSON.stringify(profile));
+  const allowed = { has: () => true };
+  const textGuild = { members:{ me:{ permissionsIn: () => allowed } } };
+  const messages = new Collection();
+  const send = mock.fn(async payload => {
+    const id = send.mock.callCount() > 0 ? secondId : firstId;
+    const message = { id, pinned:false, author:{ id:app },
+      components:payload.components.map(row => ({ components:row.toJSON().components.map(button => ({ customId:button.custom_id })) })),
+      url:'https://discord.com/channels/' + guild + '/' + otherChannel + '/' + id,
+      edit: async change => { if (!change.components?.length) message.components = []; message.content = change.content; return message; },
+      pin: async () => { message.pinned = true; }, unpin: async () => { message.pinned = false; } };
+    messages.set(message.id, message);
+    return message;
+  });
+  const firstChannel = { id:channel, type:ChannelType.GuildText, guildId:guild, guild:textGuild, name:'jets', parent:null };
+  const destination = { ...firstChannel, id:otherChannel, name:'nouveaux-jets', send, messages:{
+    fetch: async query => query.message ? messages.get(query.message) : messages,
+    fetchPins: async () => ({ items:[], hasMore:false }),
+  } };
+  const voice = { ...firstChannel, id:firstId, type:ChannelType.GuildVoice };
+  const channels = new Collection([firstChannel,destination,voice].map(item => [item.id,item]));
+  textGuild.channels = { fetch: async () => channels };
+  let gateway;
+  t.mock.method(Client.prototype, 'isReady', () => true);
+  t.mock.method(Client.prototype, 'destroy', async () => {});
+  t.mock.method(Client.prototype, 'login', async function () {
+    gateway = this;
+    this.user = { id:app };
+    this.guilds.fetch = async () => textGuild;
+    this.channels.fetch = async id => channels.get(id) ?? null;
+  });
+  const service = startDiceBots([path], () => null);
+  t.after(service.stop);
+  assert.equal(service.view('exemple').channelId, null);
+  assert.deepEqual((await service.channels('exemple')).map(item => item.id), [channel,otherChannel]);
+  await assert.rejects(service.changeChannel('exemple', firstId, null), /salon textuel/);
+  await service.changeChannel('exemple', channel, null);
+  await assert.rejects(service.changeChannel('exemple', otherChannel, null), /a changé/);
+  await service.changeChannel('exemple', otherChannel, channel);
+  const { channelId:voiceId, ...expected } = profile;
+  assert.deepEqual(JSON.parse(readFileSync(join('local', 'campaigns', 'exemple', 'campaign.json'), 'utf8')),
+    { ...expected, channels:{ voice:[voiceId], text:{ dice:otherChannel } } });
+  assert.equal(send.mock.callCount(), 0);
+  await assert.rejects(service.republish('exemple', channel), /a changé/);
+  const urls = await Promise.all([service.republish('exemple', otherChannel), service.republish('exemple', otherChannel)]);
+  assert.equal(urls[0], urls[1]);
+  assert.equal(send.mock.callCount(), 1);
+  const recent = await service.republish('exemple', otherChannel);
+  assert.notEqual(recent, urls[0]);
+  assert.equal(await service.republish('exemple'), recent);
+  assert.equal(send.mock.callCount(), 2);
+  assert.deepEqual(messages.get(firstId).components, []);
+  assert.ok(messages.get(firstId).content.includes(recent));
+  assert.equal(messages.get(firstId).pinned, false);
+  assert.equal(messages.get(secondId).pinned, true);
+  const button = (channelId,url) => ({ guildId:guild, channelId, customId:prefix + 'test', message:{url},
+    isButton:() => true, isChatInputCommand:() => false, isModalSubmit:() => false,
+    reply:mock.fn(async () => {}), showModal:mock.fn(async () => {}) });
+  const old = button(channel,urls[0]), retired = button(otherChannel,urls[0]), current = button(otherChannel,recent);
+  const dispatch = gateway.listeners(Events.InteractionCreate)[0];
+  await Promise.all([dispatch(old), dispatch(retired), dispatch(current)]);
+  assert.equal(old.reply.mock.calls[0].arguments[0].flags, MessageFlags.Ephemeral);
+  assert.ok(retired.reply.mock.calls[0].arguments[0].content.includes(recent));
+  assert.equal(current.showModal.mock.callCount(), 1);
 });
 
 test('moteur commun à la modale et au slash, deux joueurs, salon isolé', async t => {

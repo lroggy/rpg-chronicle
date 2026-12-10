@@ -14,7 +14,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from quality import choose_retry, flags, score
-from settings import contained, decoder_settings, enabled, limit_hints, number, vocabulary_for
+from settings import campaign_profile_path, contained, decoder_settings, enabled, limit_hints, number, vocabulary_for
 
 
 SENTENCE_END = re.compile(r"""[.!?…][»”"'’)\]]*\s*$""")
@@ -270,7 +270,7 @@ def main():
     parser.add_argument("--device", choices=["cpu", "cuda"])
     parser.add_argument("--progress", action="store_true")
     args = parser.parse_args()
-    config = json.loads(args.config.read_text(encoding="utf-8-sig"))
+    config = json.loads(campaign_profile_path(args.config).read_text(encoding="utf-8-sig"))
     campaign = config["campaign"]
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,40}", campaign) or str(UUID(args.session)) != args.session:
         raise ValueError("Campagne ou session invalide")

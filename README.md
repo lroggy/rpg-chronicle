@@ -25,7 +25,7 @@ La [transcription française locale](docs/TRANSCRIPTION.md) convertit les WAV en
 
 La [régie vocale locale](docs/VOICE_TEST.md#piloter-une-session-depuis-le-pc) permet de choisir un salon, piloter la capture et suivre les pistes. Dans la régie de bureau, le bloc **Ambiance** ouvre YouTube et diffuse l’audio vers le bot. La relecture, les transcriptions, les comptes-rendus et la mémoire s’ouvrent dans des fenêtres de la même application.
 
-Sous Windows, ouvrir **RPG-Chronicle.cmd**, choisir la campagne, le bot Discord puis le salon. La régie découvre les profils vocaux activés dans `local/campaigns/<campagne>/voice.json`. Les bots disponibles et leur nom se règlent dans la [configuration de la campagne](docs/GENERIC_PROFILE.md#choisir-les-bots-dune-campagne). Sous Linux, ouvrir la même régie avec `corepack yarn voice panel` après compilation.
+Sous Windows, ouvrir **RPG-Chronicle.cmd**, choisir la campagne, le bot Discord puis le salon. La régie découvre les profils activés dans `local/campaigns/<campagne>/campaign.json`. Les salons, les bots et les participants se règlent dans la [configuration de la campagne](docs/CAMPAIGNS.md). Sous Linux, ouvrir la même régie avec `corepack yarn voice panel` après compilation.
 
 Le [profil générique Nilo](docs/GENERIC_PROFILE.md) est disponible dès le premier lancement. Il fournit une voix de conteur et des paramètres de transcription pour n’importe quelle table de jeu. Sa connexion Discord se configure localement.
 

@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { campaignDirectory, campaignFileName, canonicalCampaign, directPath, existingCampaignProfile, jsonProfile,
+  localCampaignRoot, missingFile, writeProfile } from '../campaign/profile.js';
 
 export type Participant = { role: 'mj' } | { role: 'joueur'; characters: string[]; defaultCharacter?: string };
 
@@ -9,11 +10,6 @@ export function characterName(value: unknown): string {
     throw new Error('Nom de personnage invalide');
   }
   return value.trim();
-}
-
-function participantsPath(campaign: string) {
-  if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign)) throw new Error('Campagne invalide');
-  return resolve('local', 'campaigns', campaign, 'participants.json');
 }
 
 function participantEntry(value: unknown): Participant {
@@ -31,17 +27,22 @@ function participantEntry(value: unknown): Participant {
 }
 
 export function campaignParticipants(campaign: string) {
-  const path = participantsPath(campaign);
+  const folder = campaignDirectory(campaign);
+  const path = existingCampaignProfile(folder);
+  const profile = path ? jsonProfile(path) : undefined;
+  return readParticipants(folder, profile?.participants);
+}
+
+function readParticipants(folder: string, configured: unknown) {
   const participants = new Map<string, Participant>();
-  let content: string;
-  try {
-    if (realpathSync(path) !== path) throw new Error('Configuration des participants indirecte');
-    content = readFileSync(path, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return participants;
-    throw error;
+  let input = configured;
+  if (input === undefined) {
+    try { input = jsonProfile(resolve(folder, 'participants.json')); }
+    catch (error) {
+      if (missingFile(error)) return participants;
+      throw error;
+    }
   }
-  const input = JSON.parse(content.replace(/^\uFEFF/, ''));
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Participants invalides');
   for (const [id, value] of Object.entries(input)) {
     if (!/^\d{17,20}$/.test(id)) throw new Error('Identifiant de participant invalide.');
@@ -52,18 +53,24 @@ export function campaignParticipants(campaign: string) {
 
 export function saveParticipant(campaign: string, id: string, value: unknown) {
   if (!/^\d{17,20}$/.test(id)) throw new Error('Identifiant de participant invalide.');
-  const path = participantsPath(campaign);
-  const folder = dirname(path);
-  for (const dir of [resolve('local'), resolve('local', 'campaigns'), folder]) {
-    if (existsSync(dir) && realpathSync(dir) !== dir) throw new Error('Dossier des participants indirect.');
+  const folder = campaignDirectory(campaign);
+  for (const dir of [resolve('local'), localCampaignRoot(), folder]) {
+    if (existsSync(dir)) directPath(dir);
   }
-  const participants = campaignParticipants(campaign);
+  const existing = existingCampaignProfile(folder);
+  const before = existing && readFileSync(existing, 'utf8');
+  const config = before === undefined ? undefined : JSON.parse(before.replace(/^\uFEFF/, ''));
+  if (config && config.campaign !== campaign) throw new Error('Le profil de campagne a changé.');
+  const participants = readParticipants(folder, config?.participants);
   if (value === null) participants.delete(id);
   else participants.set(id, participantEntry(value));
   mkdirSync(folder, { recursive: true });
-  const temporary = resolve(folder, randomUUID() + '.tmp');
-  try {
-    writeFileSync(temporary, JSON.stringify(Object.fromEntries(participants), null, 2) + '\n', { flag: 'wx' });
-    renameSync(temporary, path);
-  } finally { rmSync(temporary, { force: true }); }
+  const updated = Object.fromEntries(participants);
+  if (existing && config) {
+    writeProfile(resolve(folder, campaignFileName), { ...canonicalCampaign(config), participants: updated }, () => {
+      if (existingCampaignProfile(folder) !== existing || readFileSync(existing, 'utf8') !== before) {
+        throw new Error('Le profil de campagne a changé.');
+      }
+    });
+  } else writeProfile(resolve(folder, 'participants.json'), updated);
 }

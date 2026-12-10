@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { captureState, readJournal } from './journal.js';
 import { writeCorrectedTranscript, writeDialogue } from './dialogue.js';
 import { exportSession } from './export.js';
+import { readCampaignProfile, resolveCampaignProfile } from '../campaign/profile.js';
 
 function run(program: string, args: string[], progress?: (stage: string) => void) {
   return new Promise<void>((ok, fail) => {
@@ -47,7 +48,8 @@ function transcribe(python: string, config: string, id: string) {
 }
 
 export async function processSession(config: string, id: string, recover = false) {
-  const { campaign } = JSON.parse(readFileSync(config, 'utf8').replace(/^\uFEFF/, ''));
+  config = resolveCampaignProfile(config);
+  const { campaign } = readCampaignProfile(config);
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign) ||
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) throw new Error('Campagne ou session invalide');
   const dir = resolve(realpathSync('data'), campaign, id);

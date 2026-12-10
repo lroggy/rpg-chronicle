@@ -7,7 +7,10 @@
 #campaignSetup{margin:0 0 10px}
 .studio-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:10px}
 #report,#runtimeMonitor,#ambiance{grid-column:1/-1}
-#runtimeMonitor summary,#ambiance summary{display:list-item;cursor:pointer}
+.capture-stack{display:grid;min-width:0;gap:10px}
+#diceChannel{min-width:0;max-width:100%}
+#diceManagement p:empty{display:none}
+#runtimeMonitor summary,#ambiance summary,#diceManagement summary{display:list-item;cursor:pointer}
 #ambiance form{margin:0;padding:0;border:0}
 #ambianceControls{padding-top:10px}
 .ambiance-settings{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-left:auto}
@@ -116,6 +119,7 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <p id="sessionNotice" role="status"></p>
 <p id="error" role="alert"></p>
 <div class="studio-grid">
+<div class="capture-stack">
 <section class="panel" aria-labelledby="captureTitle">
 <h2 id="captureTitle">Capture vocale</h2>
 <label for="channel">Salon vocal</label><div class="bar"><select id="channel"></select><button id="join">Rejoindre</button><button id="reload" title="Actualiser les salons">Actualiser</button></div>
@@ -124,6 +128,20 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <time id="clock" title="Durée enregistrée">00:00</time>
 <div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
 <small id="hint"></small></section>
+<details id="diceManagement" class="panel" aria-labelledby="diceTitle" hidden>
+<summary><span class="runtime-summary"><strong id="diceTitle">Gestion des dés</strong><span id="diceBot"></span></span></summary>
+<label for="diceChannel">Salon textuel des jets</label>
+<div class="bar">
+<select id="diceChannel"></select>
+<button id="diceReload" type="button">Actualiser les salons</button>
+<button id="diceSave" type="button">Enregistrer le salon</button>
+<button id="dicePublish" class="primary" type="button">Republier le panneau</button>
+</div>
+<p id="diceStatus" role="status"></p>
+<p id="diceError" role="alert"></p>
+<a id="dicePanelLink" class="button-link" target="_blank" rel="noopener" hidden>Ouvrir le panneau dans Discord</a>
+</details>
+</div>
 <section class="panel"><h2>Pistes à enregistrer</h2><ul id="people"></ul><small id="empty">Aucun participant en vocal.</small>
 <form id="participantForm" hidden>
 <h3 id="participantName"></h3>
@@ -233,7 +251,70 @@ const playerColors=new Map();
 let participationSession;
 let pending=false, state={}, serial=0;
 let machine, readingMachine=false;
+let diceEditor;
 async function api(url,method='GET'){const res=await fetch(url,{method});const data=await res.json();if(!res.ok)throw Error(data.error||'Requête impossible');return data}
+function renderDice(){
+ const config=state.dice,panel=el('diceManagement');
+ panel.hidden=!config;
+ if(!config){diceEditor=undefined;return}
+ if(diceEditor?.campaign!==state.campaign){
+   diceEditor={campaign:state.campaign,saved:config.channelId||'',channels:[],busy:false,status:'',error:'',link:''};
+   void loadDiceChannels();
+ }
+ const editor=diceEditor,picker=el('diceChannel');
+ el('diceBot').textContent=config.botName;
+ const options=editor.channels.map(c=>[c.id,(c.category?c.category+' · ':'')+'#'+c.name]);
+ if(editor.saved&&!options.some(([id])=>id===editor.saved))options.unshift([editor.saved,'Salon enregistré']);
+ const signature=JSON.stringify([editor.campaign,options]);
+ if(picker.dataset.options!==signature){
+   const keep=picker.dataset.campaign===editor.campaign&&options.some(([id])=>id===picker.value)?picker.value:editor.saved;
+   picker.dataset.options=signature;picker.dataset.campaign=editor.campaign;
+   picker.replaceChildren(new Option('Choisir un salon',''),...options.map(([id,label])=>new Option(label,id)));
+   picker.value=keep;
+ }
+ picker.disabled=editor.busy||!options.length;
+ el('diceReload').disabled=editor.busy;
+ el('diceSave').disabled=editor.busy||!picker.value||picker.value===editor.saved;
+ el('dicePublish').disabled=editor.busy||!editor.saved||picker.value!==editor.saved;
+ el('diceStatus').textContent=editor.status;
+ el('diceError').textContent=editor.error;
+ el('dicePanelLink').hidden=!editor.link;
+ if(editor.link)el('dicePanelLink').href=editor.link;
+}
+async function loadDiceChannels(){
+ const editor=diceEditor;
+ if(!editor||editor.busy)return;
+ editor.busy=true;editor.error='';editor.status='Chargement des salons Discord…';renderDice();
+ try{
+   const result=await api('/dice/channels?'+new URLSearchParams({campaign:editor.campaign}));
+   editor.channels=result.channels;
+   if(editor.saved!==(result.channelId||'')){
+     editor.saved=result.channelId||'';editor.link='';
+     if(diceEditor===editor)el('diceChannel').value=editor.saved;
+   }
+   editor.status=editor.channels.length?'':'Aucun salon textuel visible par ce bot.';
+ }catch(error){editor.status='';editor.error=error.message}
+ finally{editor.busy=false;if(diceEditor===editor)renderDice()}
+}
+async function updateDice(publish){
+ const editor=diceEditor,channel=el('diceChannel').value;
+ if(!editor||editor.busy||!channel||(publish?channel!==editor.saved:channel===editor.saved))return;
+ editor.busy=true;editor.error='';editor.status=publish?'Publication du panneau…':'Enregistrement du salon…';renderDice();
+ const query=new URLSearchParams({campaign:editor.campaign,channel,previous:editor.saved});
+ try{
+   const result=await api((publish?'/dice/panel?':'/dice/channel?')+query,'POST');
+   if(publish){editor.link=result.url;editor.status='Panneau republié en bas du salon Discord.'}
+   else{
+     editor.saved=result.channelId;editor.link='';editor.status='Salon enregistré. Tu peux y publier le panneau.';
+     if(diceEditor===editor)await refresh();
+   }
+ }catch(error){editor.status='';editor.error=error.message}
+ finally{editor.busy=false;if(diceEditor===editor)renderDice()}
+}
+el('diceChannel').onchange=renderDice;
+el('diceReload').onclick=loadDiceChannels;
+el('diceSave').onclick=()=>updateDice(false);
+el('dicePublish').onclick=()=>updateDice(true);
 function render(){
  const s=state.session,live=s?.phase==='Enregistrement',closed=!s||['Traitement local','Échec du traitement'].includes(s.phase),locked=pending||state.busy;
  const list=state.campaigns||[];
@@ -305,6 +386,7 @@ function render(){
  for(const row of rows.values())row.remove();
  if(participantEditor&&!participants.some(person=>person.id===participantEditor))closeParticipant();
  renderParticipation(s,live);
+ renderDice();
  renderAIActivity();
  updateReport();
 }

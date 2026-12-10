@@ -4,6 +4,10 @@
   "botName": "Nilo",
   "applicationId": "1578188516834279565",
   "tokenEnv": "RPG_DISCORD_TOKEN_GENERIC",
+  "channels": { "voice": [], "text": {} },
+  "bots": { "nilo": { "profile": "nilo", "name": "Nilo" } },
+  "defaultBot": "nilo",
+  "participants": {},
   "consentMode": "discord",
   "transcription": {
     "model": "faster-whisper-small",

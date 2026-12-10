@@ -1,15 +1,16 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { campaignChannels, campaignDirectory, campaignFileName, readCampaignProfile, resolveCampaignProfile } from '../campaign/profile.js';
 
-export const genericProfilePath = fileURLToPath(new URL('../../profiles/generique/voice.json', import.meta.url));
+export const genericProfilePath = fileURLToPath(new URL('../../profiles/generique/campaign.json', import.meta.url));
 
-export const localGenericProfilePath = () => resolve('local', 'campaigns', 'generique', 'voice.json');
+export const localGenericProfilePath = () => resolve(campaignDirectory('generique'), campaignFileName);
 
 type ChronicleOptions = { model?: string; port?: number; voiceFile?: string };
 
 export function chronicleOptions(overrides?: ChronicleOptions) {
-  const defaults = JSON.parse(readFileSync(genericProfilePath, 'utf8')).chronicle as ChronicleOptions;
+  const defaults = readCampaignProfile(genericProfilePath).chronicle as ChronicleOptions;
   return { ...defaults, ...overrides, port: overrides?.port ?? defaults.port ?? 11434 };
 }
 
@@ -28,8 +29,9 @@ interface VoiceProfile {
   defaultBot?: string;
   bots?: unknown;
   guildId: string;
-  channelId: string;
+  channelId?: string;
   channelIds?: string[];
+  channels?: { voice?: string[]; text?: Record<string, string> };
   operatorId: string;
   playbackTest?: boolean;
   excludedParticipantIds?: string[];
@@ -63,15 +65,14 @@ function namedBots(value: unknown) {
 }
 
 function niloIdentity(path: string) {
-  const { applicationId, tokenEnv } = JSON.parse(readFileSync(genericProfilePath, 'utf8')) as {
+  const { applicationId, tokenEnv } = readCampaignProfile(genericProfilePath) as {
     applicationId: string; tokenEnv: string;
   };
-  if (resolve(path) === genericProfilePath) return { applicationId, tokenEnv };
+  if (resolveCampaignProfile(path) === genericProfilePath) return { applicationId, tokenEnv };
   const local = localGenericProfilePath();
   let override: string | undefined;
   try {
-    if (realpathSync(local) !== local) throw new Error('Profil Nilo indirect.');
-    const candidate: unknown = JSON.parse(readFileSync(local, 'utf8').replace(/^\uFEFF/, '')).niloApplicationId;
+    const candidate: unknown = readCampaignProfile(local).niloApplicationId;
     if (candidate !== undefined && (typeof candidate !== 'string' || !/^\d{17,20}$/.test(candidate))) {
       throw new Error('Identifiant local de Nilo invalide.');
     }
@@ -83,7 +84,8 @@ function niloIdentity(path: string) {
 }
 
 export function readVoiceConfig(path: string, choice?: string) {
-  const config: VoiceProfile = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+  const config: VoiceProfile = readCampaignProfile(path);
+  const channels = campaignChannels(config);
   const bots = config.bots === undefined ? new Map<string, DiscordBot>() : namedBots(config.bots);
   if (config.bots === undefined) {
     if (config.campaign !== 'generique' && config.applicationId && config.tokenEnv) {
@@ -103,7 +105,8 @@ export function readVoiceConfig(path: string, choice?: string) {
   const sharedBot = 'profile' in bot;
   const { applicationId, tokenEnv } = sharedBot ? niloIdentity(path) : bot;
   const choices = [...bots].map(([id, entry]) => ({ id, label: entry.name }));
-  return { ...config, applicationId, tokenEnv, botName: bot.name, sharedBot, selectedBot, choices };
+  return { ...config, channels, channelId: channels.voice[0] ?? '', channelIds: channels.voice.slice(1),
+    applicationId, tokenEnv, botName: bot.name, sharedBot, selectedBot, choices };
 }
 
 export const discordTokensPath = () => resolve('local', 'discord-tokens.json');

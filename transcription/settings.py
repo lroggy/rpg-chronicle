@@ -17,6 +17,17 @@ def contained(parent, name):
     return path
 
 
+def campaign_profile_path(path):
+    if path.name.lower() in {"campaign.json", "voice.json", "voices.json"}:
+        for name in ("campaign.json", "voice.json", "voices.json"):
+            candidate = path.with_name(name)
+            if candidate.exists() or candidate.is_symlink():
+                if candidate.resolve() != candidate.absolute() or not candidate.is_file():
+                    raise ValueError("Profil de campagne indirect ou invalide")
+                return candidate
+    return path
+
+
 def spelling(text):
     return unicodedata.normalize("NFKC", text).casefold().replace("’", "'")
 

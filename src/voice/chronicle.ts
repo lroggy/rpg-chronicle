@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { generationSource, includedInGeneration, transcriptRevision, type Segment } from './review.js';
 import { chronicleOptions } from './config.js';
+import { readCampaignProfile } from '../campaign/profile.js';
 import { clearCheckpoint, loadCheckpoint, saveCheckpoint, type Evidence, type GenerationCheckpoint } from './chronicle-progress.js';
 class IncompleteReply extends Error {}
 const kinds = ['événement', 'hypothèse', 'intention', 'règle', 'hors-jeu', 'incertain'];
@@ -36,7 +37,7 @@ async function post(port: number, route: string, body: object) {
 }
 
 export async function chronicle(configPath: string, session: string, progress?: (stage: string) => void) {
-  const { campaign, chronicle: overrides } = JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
+  const { campaign, chronicle: overrides } = readCampaignProfile(configPath);
   const options = chronicleOptions(overrides);
   const genericVoice = campaign === 'generique' || !overrides?.voiceFile;
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(campaign) || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(session))

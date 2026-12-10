@@ -1,5 +1,9 @@
 # Décisions architecturales
 
+## Profils de campagne consolidés
+
+`campaign.json` rassemble les réglages de la régie, des intégrations et des traitements. Les identifiants des salons sont classés par usage, et le salon des dés est déclaré dans `channels.text.dice`. Le profil garde les références aux jetons. Les contenus de campagne et les données de séance conservent leurs fichiers. Les anciens formats sont lus pendant la transition, et la migration archive les sources avant leur retrait. [Format et migration](CAMPAIGNS.md)
+
 ## Transcription · Contexte borné et conservation des sorties Whisper
 
 Le catalogue sert à repérer les variantes et les suites anormales. Le moteur reçoit uniquement les indices choisis au niveau de la séance, de la campagne ou du système, dans un budget de tokens. Une seconde passe bornée sur la même piste peut départager une anomalie. La sortie JSON publiée pointe vers un journal brut immuable propre à l’exécution, qui conserve les premiers décodages, les reprises et leurs scores. Les corrections humaines continuent à être stockées séparément. [Constats et mesures](TRANSCRIPTION_QUALITY.md)

@@ -22,6 +22,7 @@ import { readMusicLibrary, saveMusicLibrary } from './music-library.js';
 import { openDesktopWindow } from './desktop-window.js';
 import type { VoiceControls } from './controls.js';
 import { startDiceBots } from '../dice/discord.js';
+import { existingCampaignProfile, localCampaignRoot } from '../campaign/profile.js';
 
 const desktopService = 'rpg-chronicle-desktop';
 
@@ -30,21 +31,23 @@ function campaignProfile(path: string) {
   if ((config.campaign !== 'generique' && !config.applicationId) || !config.tokenEnv || !config.campaign || config.enabled === false) return;
   const title = String(config.displayName ?? config.campaign.replace(/(^|-)([a-z])/g,
     (_: string, separator: string, letter: string) => (separator ? ' ' : '') + letter.toUpperCase()));
-  return { path, config, title, allowed: new Set<string>([config.channelId, ...(config.channelIds ?? [])]) };
+  return { path, config, title, allowed: new Set(config.channels.voice) };
 }
 
 export async function dashboard(open = true) {
   const port = open ? Number(process.env.RPG_PANEL_PORT ?? 47831) : 0;
   if (!Number.isInteger(port) || port < (open ? 1 : 0) || port > 65535) throw new Error('Port de régie invalide.');
-  const root = 'local/campaigns';
+  const root = localCampaignRoot();
   const paths = existsSync(root) ? readdirSync(root, { withFileTypes: true })
-    .filter(entry => entry.isDirectory()).map(entry => join(root, entry.name, 'voice.json')).filter(existsSync) : [];
+    .filter(entry => entry.isDirectory()).map(entry => join(root, entry.name)) : [];
   const profiles = new Map<string, NonNullable<ReturnType<typeof campaignProfile>>>();
-  for (const file of paths) {
+  for (const directory of paths) {
     try {
+      const file = existingCampaignProfile(directory);
+      if (!file) continue;
       const profile = campaignProfile(file);
       if (profile) profiles.set(profile.config.campaign, profile);
-    } catch { console.error('Configuration illisible :', file); }
+    } catch { console.error('Configuration illisible :', directory); }
   }
   if (!profiles.has('generique')) {
     const builtin = campaignProfile(genericProfilePath);
@@ -115,11 +118,23 @@ export async function dashboard(open = true) {
         const ollama = profile && chronicleOptions(profile.config.chronicle);
         json({ campaigns: campaigns(), campaign: selected, channel, message, busy: busy || !!job || !!reportJob?.running,
           job, session: session?.snapshot(), generation: reportJob?.running ? reportJob.progress : undefined,
+          dice: dice.view(selected),
           models: profile ? {
             ollama: { model: ollama?.model, port: ollama?.port },
             whisper: { model: profile.config.transcription?.model ?? 'faster-whisper-small', device: profile.config.transcription?.device ?? 'cuda' },
           } : undefined,
         });
+      } else if (req.method === 'GET' && url.pathname === '/dice/channels') {
+        if (!profile || url.searchParams.get('campaign') !== selected) throw new Error('Choisis la campagne.');
+        const campaign = selected;
+        const channels = await dice.channels(campaign);
+        json({ channels, channelId: dice.view(campaign)?.channelId ?? null });
+      } else if (req.method === 'POST' && req.headers.origin === origin &&
+          ['/dice/channel','/dice/panel'].includes(url.pathname)) {
+        if (!profile || url.searchParams.get('campaign') !== selected) throw new Error('Choisis la campagne.');
+        const channelId = url.searchParams.get('channel') ?? '';
+        if (url.pathname === '/dice/channel') json(await dice.changeChannel(selected, channelId, url.searchParams.get('previous') || null));
+        else json({ url: await dice.republish(selected, channelId) });
       } else if (req.method === 'GET' && url.pathname === '/ambiance/status') {
         json(session?.ambiance.status() ?? null);
       } else if (url.pathname === '/ambiance/library' &&
@@ -377,13 +392,13 @@ export async function dashboard(open = true) {
   if (!address || typeof address === 'string') throw new Error('Adresse locale indisponible');
   origin = 'http://127.0.0.1:' + address.port;
   console.log('Interface locale : ' + origin);
+  const dice = startDiceBots([...profiles.values()].map(profile => profile.path), campaign => {
+    if (campaign !== selected) return null;
+    const capture = session?.snapshot();
+    return capture && capture.phase !== 'Traitement local' && capture.phase !== 'Échec du traitement' ? capture.id : null;
+  }, open);
+  server.once('close', dice.stop);
   if (open) {
-    const stopDice = startDiceBots([...profiles.values()].map(profile => profile.path), campaign => {
-      if (campaign !== selected) return null;
-      const capture = session?.snapshot();
-      return capture && capture.phase !== 'Traitement local' && capture.phase !== 'Échec du traitement' ? capture.id : null;
-    });
-    server.once('close', stopDice);
     try { await openWindow(); }
     catch {
       const windows = process.platform === 'win32';

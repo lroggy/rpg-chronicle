@@ -23,7 +23,7 @@ export async function record(path: string, selected?: string, onClose?: (message
     throw new Error('Configuration vocale invalide');
   }
   if (selected) {
-    if (![c.channelId, ...(c.channelIds ?? [])].includes(selected)) throw new Error('Salon non autorisé');
+    if (!c.channels.voice.includes(selected)) throw new Error('Salon non autorisé');
     c.channelId = selected;
   }
   const token = discordToken(c.tokenEnv);

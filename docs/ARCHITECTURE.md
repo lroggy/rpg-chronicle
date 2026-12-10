@@ -14,7 +14,7 @@ Chaque campagne a une racine privée et sa propre base SQLite pour sessions, con
 
 L’ensemble de `local/` est exclu de Git. Cette disposition fournit une séparation dans le chargement actuel. L’isolation par droits système mentionnée plus haut reste à mettre en place si un service MJ est ajouté. Les captures et sorties de traitement se trouvent sous `data/<campagne>/`.
 
-La régie actuelle pilote une connexion vocale à la fois. Chaque campagne déclare ses bots nommés sous `bots` et son choix initial sous `defaultBot` dans `voice.json`. Le bot choisi utilise les autorisations et le répertoire de la campagne sélectionnée. L’identité générique de Nilo est fournie avec le dépôt et peut être configurée pour une application Discord propre à l’installation.
+La régie actuelle pilote une connexion vocale à la fois. Le [profil de campagne](CAMPAIGNS.md) rassemble les salons, bots, participants et options de traitement dans `campaign.json`. Le module `src/campaign/profile.ts` résout les anciens formats et normalise les salons. Le bot choisi utilise les autorisations et le répertoire de la campagne sélectionnée. L’identité générique de Nilo est fournie avec le dépôt et peut être configurée pour une application Discord propre à l’installation.
 
 Les catalogues du système, de la campagne et de la séance aident à diagnostiquer les décodages. Seuls les indices déclarés explicitement sont transmis à Whisper. Le dossier privé de la séance conserve les réponses brutes de chaque exécution, ainsi que les corrections humaines et les exclusions de relecture. La génération utilise les répliques incluses. [Pipeline de transcription](TRANSCRIPTION.md)
 
