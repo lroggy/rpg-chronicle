@@ -114,6 +114,11 @@ test('les pages de séance et leurs liens internes restent dans Electron', () =>
       views.push(this);
     }
     async loadURL(url) { this.url = url; }
+    isDestroyed() { return Boolean(this.closed); }
+    isMinimized() { return false; }
+    focus() { this.focused = true; }
+    close() { this.closed = true; this.emit('closed'); }
+    setAppDetails(value) { this.appDetails = value; }
   }
   const module = { exports: {} };
   const origin = 'http://127.0.0.1:47831';
@@ -125,7 +130,9 @@ test('les pages de séance et leurs liens internes restent dans Electron', () =>
       shell: { async openExternal(url) { external.push(url); } },
     }),
   });
-  const popup = module.exports.workspacePages(origin, () => { dashboardFocuses++; });
+  const icon = join(__dirname, '../assets/rpg-chronicle.ico');
+  const branding = { appId: 'RPGChronicle.Desktop', icon };
+  const popup = module.exports.workspacePages(origin, () => { dashboardFocuses++; }, branding);
   const pages = ['/review?campaign=essai&id=1&index=2', '/transcript-view?campaign=essai&id=1',
     '/transcript-view?campaign=essai&id=1&mode=corrected', '/reports?campaign=essai&id=1', '/memory?campaign=essai'];
   for (const path of pages) popup({ url: origin + path });
@@ -155,4 +162,20 @@ test('les pages de séance et leurs liens internes restent dans Electron', () =>
   popup({ url: 'https://discord.com/api/example' });
   expect(external).toEqual(['https://www.notion.so/page', discord]);
   expect(views).toHaveLength(6);
+  const setupUrl = origin + '/campaign-setup';
+  popup({ url: setupUrl });
+  const creation = views.at(-1);
+  expect(creation.url).toBe(setupUrl);
+  expect(creation.options.icon).toBe(icon);
+  expect(creation.appDetails).toEqual({ appId: branding.appId, appIconPath: icon });
+  popup({ url: setupUrl });
+  expect(creation.focused).toBe(true);
+  expect(views).toHaveLength(7);
+  popup({ url: setupUrl + '?mode=nilo' });
+  expect(views.at(-1).url).toBe(setupUrl + '?mode=nilo');
+  expect(navigate(creation, origin + '/')).toBe(true);
+  expect(creation.closed).toBe(true);
+  expect(dashboardFocuses).toBe(2);
+  popup({ url: setupUrl });
+  expect(views.at(-1)).not.toBe(creation);
 });

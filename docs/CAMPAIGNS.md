@@ -2,6 +2,8 @@
 
 Chaque campagne locale utilise `local/campaigns/<campagne>/campaign.json`. Le profil générique fourni avec le projet se trouve dans `profiles/generique/campaign.json`. La régie crée les profils locaux à cet emplacement.
 
+Dans la régie Electron, **Créer une campagne** ouvre une fenêtre dédiée. **Enregistrer** sélectionne la campagne créée et revient à la régie. **Annuler** ferme le formulaire.
+
 ```json
 {
   "campaign": "aube",

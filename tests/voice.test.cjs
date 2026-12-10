@@ -1320,6 +1320,10 @@ test('la régie crée des campagnes, fixe Nilo sur le profil générique et prot
     });
     const select=bot=>fetch(origin+'/action?command=select-bot&campaign=aurore&bot='+bot,{method:'POST',headers:{origin}});
     try {
+      const setupPage=await fetch(origin+'/campaign-setup?mode=nilo');
+      assert.equal(setupPage.status,200);
+      assert.ok((await setupPage.text()).includes('id="campaignSetup"'));
+      assert.ok(!(await (await fetch(origin+'/')).text()).includes('id="campaignSetup"'));
       assert.equal((await setup({campaign:'generique',token:'fictif'},'http://exemple.test')).status,404);
       assert.equal((await setup({campaign:'../autre',token:'fictif'})).status,409);
       assert.equal((await setup({campaign:'generique',discordBot:'campaign',token:'fictif'})).status,200);
@@ -1332,6 +1336,7 @@ test('la régie crée des campagnes, fixe Nilo sur le profil générique et prot
       assert.equal((await select('nilo')).status,200);
       const state=await(await fetch(origin+'/state')).text();
       assert.doesNotMatch(state,/fictif/);
+      assert.equal(JSON.parse(state).campaignSetupRevision,2);
       const campaign=JSON.parse(state).campaigns.find(c=>c.id==='aurore');
       assert.equal(campaign.botChoice,'nilo');
       assert.deepEqual(campaign.botChoices,[{id:'nilo',label:'Nilo'},{id:'campaign',label:'Barde'}]);

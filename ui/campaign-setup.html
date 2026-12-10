@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Créer une campagne · RPG Chronicle</title>
+<link rel="stylesheet" href="/studio.css">
+<style>
+form{display:grid;gap:14px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+label input,label select{display:block;width:100%;margin-top:4px}
+@media(max-width:540px){.fields{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+<header><div><small>RPG Chronicle</small><h1 id="setupTitle">Créer une campagne</h1></div></header>
+<form id="campaignSetup" class="panel">
+<div class="fields" id="newCampaignFields">
+<label>Identifiant <input name="campaign" pattern="[a-z][a-z0-9\-]{0,40}" placeholder="ma-campagne" required></label>
+<label>Nom <input name="displayName" maxlength="80" required></label>
+<label>Bot <select name="discordBot" id="setupBot"><option value="nilo">Nilo</option><option value="campaign">Bot dédié</option></select></label>
+</div>
+<div class="fields" id="dedicatedFields" hidden>
+<label>Identifiant d’application <input name="applicationId" inputmode="numeric" pattern="[0-9]{17,20}"></label>
+<label>Nom du bot <input name="botName" maxlength="80"></label>
+</div>
+<div id="niloApplication" hidden>
+<label>Identifiant de ton application Nilo (facultatif) <input name="niloApplicationId" inputmode="numeric" pattern="[0-9]{17,20}"></label>
+<small>À renseigner avec son jeton si tu as créé ta propre application Discord Nilo.</small>
+</div>
+<div class="fields">
+<label>Identifiant du serveur <input name="guildId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
+<label>Identifiant du salon vocal <input name="channelId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
+<label>Identifiant Discord du responsable <input name="operatorId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
+<label>Jeton du bot <input name="token" type="password" maxlength="256" autocomplete="off"></label>
+</div>
+<small>Laisse le jeton vide s’il est déjà enregistré sur ce poste.</small>
+<p id="setupError" role="alert"></p>
+<div class="bar"><button id="submitSetup" class="primary">Enregistrer</button><a class="button-link" href="/">Annuler</a></div>
+</form>
+</main><script>
+const el=id=>document.getElementById(id);
+const form=el('campaignSetup');
+const field=name=>form.elements.namedItem(name);
+const generic=new URLSearchParams(location.search).get('mode')==='nilo';
+const title=generic?'Configurer Nilo':'Créer une campagne';
+document.title=title+' · RPG Chronicle';
+el('setupTitle').textContent=title;
+el('newCampaignFields').hidden=generic;
+el('niloApplication').hidden=!generic;
+field('niloApplicationId').disabled=!generic;
+for(const name of ['campaign','displayName']){
+ field(name).disabled=generic;
+ field(name).required=!generic;
+}
+field('discordBot').disabled=generic;
+function setupFields(){
+ const dedicated=!generic&&field('discordBot').value==='campaign';
+ el('dedicatedFields').hidden=!dedicated;
+ for(const name of ['applicationId','botName']){
+   field(name).disabled=!dedicated;field(name).required=dedicated;
+ }
+}
+field('discordBot').onchange=setupFields;
+setupFields();
+field(generic?'guildId':'campaign').focus();
+form.onsubmit=async event=>{
+ event.preventDefault();
+ const submit=el('submitSetup');
+ if(submit.disabled)return;
+ const data=Object.fromEntries(new FormData(form));
+ if(generic)data.campaign='generique';
+ submit.disabled=true;
+ el('setupError').textContent='';
+ try{
+   const response=await fetch('/campaign-setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+   const result=await response.json();
+   if(!response.ok)throw Error(result.error||'Configuration impossible');
+   form.reset();
+   location.replace('/');
+ }catch(error){el('setupError').textContent=error.message}
+ finally{submit.disabled=false}
+};
+</script></body></html>

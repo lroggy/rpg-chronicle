@@ -14,6 +14,11 @@ const controlUrl = origin.origin + '/';
 const profile = join(__dirname, '../local/ambiance-browser');
 mkdirSync(profile, { recursive: true });
 app.setPath('userData', profile);
+app.setName('RPG Chronicle');
+const branding = process.platform === 'win32'
+  ? { appId: 'RPGChronicle.Desktop', icon: join(__dirname, '../assets/rpg-chronicle.ico') }
+  : undefined;
+if (branding) app.setAppUserModelId(branding.appId);
 
 if (!app.requestSingleInstanceLock()) app.exit(2);
 else {
@@ -23,7 +28,8 @@ else {
     const browserSession = session.fromPartition(partition);
     const preferences = { partition, sandbox: true, contextIsolation: true, nodeIntegration: false };
     const window = new BaseWindow({ width: 1100, height: 800, minWidth: 820, minHeight: 450,
-      title: 'RPG Chronicle · Régie vocale' });
+      title: 'RPG Chronicle · Régie vocale', icon: branding?.icon });
+    if (branding) window.setAppDetails({ appId: branding.appId, appIconPath: branding.icon });
     const dashboard = new WebContentsView({ webPreferences: {
       ...preferences, backgroundThrottling: false, preload: join(__dirname, 'preload.cjs'),
     } });
@@ -77,7 +83,7 @@ else {
 
     control.on('will-frame-navigate', event => { if (!isDashboard(event.url)) event.preventDefault(); });
     control.on('will-redirect', event => { if (!isDashboard(event.url)) event.preventDefault(); });
-    control.setWindowOpenHandler(workspacePages(origin.origin, focusDashboard));
+    control.setWindowOpenHandler(workspacePages(origin.origin, focusDashboard, branding));
     site.on('will-navigate', event => { if (!audioSource(event.url)) event.preventDefault(); });
     site.on('will-redirect', event => { if (event.isMainFrame && !audioSource(event.url)) event.preventDefault(); });
     let loaded = false;

@@ -1,10 +1,12 @@
 const { BrowserWindow, session, shell } = require('electron');
 
-const routes = new Set(['/review', '/transcript-view', '/reports', '/memory']);
+const setupPath = '/campaign-setup';
+const routes = new Set(['/review', '/transcript-view', '/reports', '/memory', setupPath]);
 const partition = 'workspace-pages';
 
-function workspacePages(origin, focusDashboard) {
+function workspacePages(origin, focusDashboard, branding) {
   const workspaceSession = session.fromPartition(partition);
+  const setupWindows = new Map();
 
   function localUrl(url) {
     return url?.origin === origin && !url.username && !url.password;
@@ -22,17 +24,33 @@ function workspacePages(origin, focusDashboard) {
   workspaceSession.setPermissionRequestHandler((contents, permission, respond) => respond(canCopy(contents, permission)));
 
   function open(address) {
+    const setup = address.pathname === setupPath;
+    const mode = setup ? (address.searchParams.get('mode') === 'nilo' ? 'nilo' : 'create') : undefined;
+    const existing = setupWindows.get(mode);
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.focus();
+      return;
+    }
     const page = new BrowserWindow({
-      width: 1120, height: 800, minWidth: 620, minHeight: 450, show: false,
-      backgroundColor: '#171e25', title: 'RPG Chronicle',
+      width: setup ? 760 : 1120, height: setup ? 720 : 800, minWidth: setup ? 490 : 620, minHeight: 450, show: false,
+      backgroundColor: '#171e25', title: 'RPG Chronicle', icon: branding?.icon,
       webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
+    if (branding) page.setAppDetails({ appId: branding.appId, appIconPath: branding.icon });
+    if (mode) {
+      setupWindows.set(mode, page);
+      page.once('closed', () => { if (setupWindows.get(mode) === page) setupWindows.delete(mode); });
+    }
     const contents = page.webContents;
     contents.on('will-frame-navigate', event => {
       const target = URL.parse(event.url);
       if (event.isMainFrame && isPage(target)) return;
       event.preventDefault();
-      if (event.isMainFrame && localUrl(target) && target.pathname === '/') focusDashboard();
+      if (event.isMainFrame && localUrl(target) && target.pathname === '/') {
+        if (setup) page.close();
+        focusDashboard();
+      }
     });
     contents.on('will-redirect', event => {
       if (!event.isMainFrame || !isPage(URL.parse(event.url))) event.preventDefault();

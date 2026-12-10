@@ -67,7 +67,7 @@ export async function dashboard(open = true) {
   let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
   const pages = new Map([
     ['/', 'voice.html'], ['/review', 'review.html'], ['/reports', 'reports.html'], ['/transcript-view', 'transcript.html'],
-    ['/memory', 'memory.html'],
+    ['/memory', 'memory.html'], ['/campaign-setup', 'campaign-setup.html'],
   ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
   const ambianceScripts = new Map(['ambiance-worklet.js', 'ambiance-desktop.js', 'ambiance-broadcast.js'].map(name =>
@@ -79,6 +79,7 @@ export async function dashboard(open = true) {
   let message = 'Hors du vocal';
   let channel = '';
   let busy = false;
+  let campaignSetupRevision = 0;
   let origin = '';
   async function openWindow() {
     const child = await openDesktopWindow(origin);
@@ -118,7 +119,7 @@ export async function dashboard(open = true) {
         const ollama = profile && chronicleOptions(profile.config.chronicle);
         json({ campaigns: campaigns(), campaign: selected, channel, message, busy: busy || !!job || !!reportJob?.running,
           job, session: session?.snapshot(), generation: reportJob?.running ? reportJob.progress : undefined,
-          dice: dice.view(selected),
+          dice: dice.view(selected), campaignSetupRevision,
           models: profile ? {
             ollama: { model: ollama?.model, port: ollama?.port },
             whisper: { model: profile.config.transcription?.model ?? 'faster-whisper-small', device: profile.config.transcription?.device ?? 'cuda' },
@@ -198,6 +199,7 @@ export async function dashboard(open = true) {
             profiles.set(campaign, target);
             choices.delete(campaign);
             selected = campaign;
+            campaignSetupRevision++;
           } else {
             const current = session?.snapshot();
             if (!current || input?.campaign !== selected || input.session !== current.id ||

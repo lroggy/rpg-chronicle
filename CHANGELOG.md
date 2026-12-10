@@ -2,6 +2,8 @@
 
 ## Non publié
 
+- Fenêtre dédiée pour créer une campagne ou configurer Nilo et icône RPG Chronicle pour les fenêtres Windows.
+
 - Profils de campagne consolidés dans `campaign.json`, avec salons vocaux et textuels, bots, dés et participants.
 
 - Transcription locale avec contexte borné, reprise des passages suspects et conservation des sorties Whisper brutes.

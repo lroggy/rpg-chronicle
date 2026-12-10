@@ -4,7 +4,6 @@
 <link rel="stylesheet" href="/studio.css">
 <style>
 .campaign-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
-#campaignSetup{margin:0 0 10px}
 .studio-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:10px}
 #report,#runtimeMonitor,#ambiance{grid-column:1/-1}
 .capture-stack{display:grid;min-width:0;gap:10px}
@@ -92,30 +91,6 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <a class="button-link" href="#ambiance">Ambiance</a>
 </div>
 </header>
-<form id="campaignSetup" class="panel" hidden>
-<h2 id="setupTitle"></h2>
-<div class="bar" id="newCampaignFields">
-<label>Identifiant <input name="campaign" pattern="[a-z][a-z0-9-]{0,40}" placeholder="ma-campagne" required></label>
-<label>Nom <input name="displayName" maxlength="80" required></label>
-<label>Bot <select name="discordBot" id="setupBot"><option value="nilo">Nilo</option><option value="campaign">Bot dédié</option></select></label>
-</div>
-<div id="dedicatedFields" class="bar" hidden>
-<label>Identifiant d’application <input name="applicationId" inputmode="numeric" pattern="[0-9]{17,20}"></label>
-<label>Nom du bot <input name="botName" maxlength="80"></label>
-</div>
-<div id="niloApplication" hidden>
-<label>Identifiant de ton application Nilo (facultatif) <input name="niloApplicationId" inputmode="numeric" pattern="[0-9]{17,20}"></label>
-<small>À renseigner avec son jeton si tu as créé ta propre application Discord Nilo.</small>
-</div>
-<div class="bar">
-<label>Identifiant du serveur <input name="guildId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
-<label>Identifiant du salon vocal <input name="channelId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
-<label>Identifiant Discord du responsable <input name="operatorId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
-<label>Jeton du bot <input name="token" type="password" maxlength="256" autocomplete="off"></label>
-</div>
-<small>Laisse le jeton vide s’il est déjà enregistré sur ce poste.</small>
-<div class="bar"><button class="primary">Enregistrer</button><button type="button" id="closeSetup">Annuler</button></div>
-</form>
 <p id="sessionNotice" role="status"></p>
 <p id="error" role="alert"></p>
 <div class="studio-grid">
@@ -591,7 +566,7 @@ async function refresh(){
    if(id!==serial)return;
    state=next;
    const profile=state.campaigns?.find(c=>c.id===state.campaign);
-   const key=JSON.stringify([state.campaign,profile?.botChoice,profile?.needsSetup]);
+   const key=JSON.stringify([state.campaign,profile?.botChoice,profile?.needsSetup,state.campaignSetupRevision]);
    if(loadedProfile!==key){
      loadedProfile=key;
      el('channel').replaceChildren();
@@ -661,44 +636,8 @@ participantForm.onsubmit=async event=>{
  }catch(error){el('error').textContent=error.message}
  finally{pending=false;await refresh()}
 };
-const setupForm=el('campaignSetup');
-let setupGeneric=false;
-function setupFields(){
- const dedicated=!setupGeneric&&el('setupBot').value==='campaign';
- el('dedicatedFields').hidden=!dedicated;
- setupForm.elements.niloApplicationId.disabled=!setupGeneric;
- for(const name of ['applicationId','botName']){
-   const input=setupForm.elements.namedItem(name);
-   input.disabled=!dedicated;input.required=dedicated;
- }
-}
-function openSetup(generic){
- setupGeneric=generic;setupForm.reset();
- el('setupTitle').textContent=generic?'Configurer Nilo':'Créer une campagne';
- el('newCampaignFields').hidden=generic;
- el('niloApplication').hidden=!generic;
- for(const name of ['campaign','displayName'])setupForm.elements.namedItem(name).required=!generic;
- setupFields();setupForm.hidden=false;
- setupForm.elements.namedItem(generic?'guildId':'campaign').focus();
-}
-el('newCampaign').onclick=()=>openSetup(false);
-el('setupGeneric').onclick=()=>openSetup(true);
-el('setupBot').onchange=setupFields;
-el('closeSetup').onclick=()=>{setupForm.reset();setupForm.hidden=true};
-setupForm.onsubmit=async event=>{
- event.preventDefault();
- if(pending)return;
- const data=Object.fromEntries(new FormData(setupForm));
- if(setupGeneric)data.campaign='generique';
- pending=true;render();el('error').textContent='';
- try{
-   const response=await fetch('/campaign-setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-   const result=await response.json();
-   if(!response.ok)throw Error(result.error||'Configuration impossible');
-   setupForm.reset();setupForm.hidden=true;loadedProfile=undefined;
- }catch(error){el('error').textContent=error.message}
- finally{pending=false;await refresh()}
-};
+el('newCampaign').onclick=()=>window.open('/campaign-setup','_blank','noopener');
+el('setupGeneric').onclick=()=>window.open('/campaign-setup?mode=nilo','_blank','noopener');
 for(const cmd of ['join','start','pause','stop','retry'])el(cmd).onclick=()=>action(cmd,state.campaign);
 el('runtimeMonitor').addEventListener('toggle',()=>{
  if(el('runtimeMonitor').open)void refreshMachine();
