@@ -4,9 +4,11 @@ import json
 import re
 import unicodedata
 
+from corrections import Correction
 
 IDENTIFIER = re.compile(r"[a-z][a-z0-9-]{0,40}")
 TOKENS = re.compile(r"[^\W_]+(?:[-’'][^\W_]+)*", re.UNICODE)
+DEFAULT_MODEL = "faster-whisper-medium"
 
 
 def contained(parent, name):
@@ -73,7 +75,9 @@ class Vocabulary:
     def __init__(self, sources):
         self.names = {}
         self.hints = []
+        self.corrections = []
         aliases = {}
+        rule_keys = set()
         for label, source in sources:
             for name in terms(source.get("lexicon", []), label):
                 self.names.setdefault(spelling(name), name)
@@ -88,6 +92,15 @@ class Vocabulary:
             for alias, target in variants.items():
                 terms([alias, target], "aliases")
                 aliases.setdefault(spelling(alias.strip()), spelling(target.strip()))
+            rules = source.get("corrections", [])
+            if not isinstance(rules, list):
+                raise ValueError("Les corrections doivent former une liste")
+            for entry in rules:
+                rule = Correction.parse(entry)
+                key = (spelling(rule.variant), frozenset(map(spelling, rule.near)))
+                if key not in rule_keys:
+                    self.corrections.append(rule)
+                    rule_keys.add(key)
         # A known canonical spelling must never be treated as a misrecognition of another word.
         self.aliases = {alias: self.names[target] for alias, target in aliases.items()
                         if alias not in self.names and target in self.names}
@@ -110,14 +123,15 @@ class Vocabulary:
         return list(dict.fromkeys(self.aliases[match.group()] for match in self.alias_pattern.finditer(spelling(text))))
 
 
-def vocabulary_for(options, local, profiles, campaign, directory):
+def vocabulary_for(options, local, profiles, campaign, directory, campaign_lexicon=None):
     if not IDENTIFIER.fullmatch(campaign):
         raise ValueError("Campagne de transcription invalide")
     system = options.get("system")
     sources = [
         ("session", read_lexicon(directory / "transcription-lexicon.json")),
         ("campaign-profile", options),
-        ("campaign", read_lexicon(local / "campaigns" / campaign / "transcription-lexicon.json")),
+        ("campaign", campaign_lexicon if campaign_lexicon is not None else
+         read_lexicon(local / "campaigns" / campaign / "transcription-lexicon.json")),
     ]
     if system is not None:
         if not isinstance(system, str) or not IDENTIFIER.fullmatch(system):

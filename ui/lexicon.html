@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lexique de campagne · RPG Chronicle</title>
+<link rel="stylesheet" href="/studio.css">
+<style>
+.lexicon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.lexicon-grid textarea{min-height:180px;font:inherit}
+section{margin-bottom:16px}
+.lexicon-grid small{display:block;margin-bottom:8px}
+.lexicon-heading{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.lexicon-heading label{margin:0}
+.lexicon-help{flex:none;width:24px;height:24px;padding:0;border-radius:50%;background:transparent;color:var(--muted);font-size:.85rem}
+.lexicon-tooltip{display:none;position:absolute;inset-block-start:100%;inset-inline:0;z-index:2;
+  padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--field);
+  box-shadow:0 4px 12px #0004;font-size:.86rem}
+.lexicon-help:not([data-dismissed]):is(:hover,:focus) + .lexicon-tooltip,
+.lexicon-help:not([data-dismissed]) + .lexicon-tooltip:hover{display:block}
+@media(max-width:720px){.lexicon-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1>Lexique de campagne</h1></div>
+<a class="button-link" href="/">Régie vocale</a></header>
+<form id="editor">
+<div class="lexicon-grid">
+<section class="panel">
+<div class="lexicon-heading"><label for="terms">Catalogue</label>
+<button class="lexicon-help" type="button" aria-label="Aide du catalogue" aria-describedby="terms-help">?</button>
+<span class="lexicon-tooltip" id="terms-help" role="tooltip">Répertorie les graphies connues de la campagne. La régie s’en sert pour repérer les suites inhabituelles de noms et identifier les cibles des variantes. Le catalogue seul n’influence pas le premier décodage.</span></div>
+<small>Un terme par ligne.</small><textarea id="terms"></textarea>
+</section>
+<section class="panel">
+<div class="lexicon-heading"><label for="hints">Indices Whisper</label>
+<button class="lexicon-help" type="button" aria-label="Aide des indices Whisper" aria-describedby="hints-help">?</button>
+<span class="lexicon-tooltip" id="hints-help" role="tooltip">Donne à Whisper des graphies à privilégier dès le premier décodage, sans imposer leur présence. Place les termes prioritaires en premier. Les indices de séance passent avant ceux de la campagne et partagent le même budget de tokens.</span></div>
+<small>Un indice par ligne, par ordre de priorité.</small><textarea id="hints"></textarea>
+</section>
+<section class="panel">
+<div class="lexicon-heading"><label for="aliases">Variantes</label>
+<button class="lexicon-help" type="button" aria-label="Aide des variantes" aria-describedby="aliases-help">?</button>
+<span class="lexicon-tooltip" id="aliases-help" role="tooltip">Associe une graphie mal reconnue à un terme connu. La régie consigne la confusion possible. Avec <code>retryAliases</code> activé, elle peut réécouter une réplique peu fiable en utilisant la graphie connue comme indice. L’association seule ne remplace aucun mot.</span></div>
+<small>Une association par ligne, sous la forme variante → graphie.</small><textarea id="aliases"></textarea>
+</section>
+<section class="panel">
+<div class="lexicon-heading"><label for="rules">Corrections ciblées (JSON)</label>
+<button class="lexicon-help" type="button" aria-label="Aide des corrections ciblées" aria-describedby="rules-help">?</button>
+<span class="lexicon-tooltip" id="rules-help" role="tooltip">Remplace automatiquement <code>variant</code> par <code>canonical</code> après le décodage. <code>near</code> exige un indice dans la même phrase et est obligatoire pour une variante d’un seul mot. Chaque remplacement est journalisé et la sortie brute est conservée.</span></div>
+<small>Chaque règle contient variant, canonical et éventuellement near.</small><textarea id="rules" spellcheck="false"></textarea>
+</section>
+</div>
+<section class="panel"><h2>Aperçu</h2><label for="sample">Phrase pour essayer les corrections</label>
+<textarea id="sample" maxlength="4000" rows="2"></textarea>
+<div class="bar">
+<button type="button" id="preview" disabled>Tester et afficher les indices</button>
+<button type="submit" id="save" class="primary" disabled>Enregistrer le lexique</button>
+</div>
+<p id="status" role="status"></p><p id="error" role="alert"></p>
+<p id="picked"></p><p id="skipped"></p><p id="corrected"></p>
+</section>
+</form>
+</main>
+<script>
+const el=id=>document.getElementById(id), query=new URLSearchParams(location.search);
+el('campaign').textContent=query.get('campaign')||'';
+let revision, pending=false;
+const helpButtons=document.querySelectorAll('.lexicon-help');
+for(const button of helpButtons){
+ const showHelp=()=>{delete button.dataset.dismissed};
+ button.addEventListener('pointerenter',showHelp);
+ button.addEventListener('focus',showHelp);
+ button.addEventListener('click',showHelp);
+}
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape')return;
+ for(const button of helpButtons){
+   if(button.matches(':hover,:focus')||button.nextElementSibling.matches(':hover'))button.dataset.dismissed='';
+ }
+});
+const lines=text=>text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+async function api(route,options){
+ const response=await fetch(route+'?'+query,options);
+ const result=await response.json();
+ if(!response.ok)throw Error(result.error||'Requête impossible.');
+ return result;
+}
+function buttons(){el('preview').disabled=el('save').disabled=pending||!revision}
+function install(data){
+ revision=data.revision;
+ const lexicon=data.lexicon;
+ el('terms').value=(lexicon.lexicon||[]).join('\n');
+ el('hints').value=(lexicon.hotwords||[]).join('\n');
+ el('aliases').value=Object.entries(lexicon.aliases||{}).map(([variant,name])=>variant+' → '+name).join('\n');
+ el('rules').value=JSON.stringify(lexicon.corrections||[],null,2);
+}
+function edits(){
+ const associations=lines(el('aliases').value).map(line=>line.split('→').map(piece=>piece.trim()));
+ if(associations.some(parts=>parts.length!==2||parts.some(part=>!part)))throw Error('Utilise « variante → graphie » pour chaque variante.');
+ if(new Set(associations.map(([variant])=>variant.toLocaleLowerCase('fr'))).size!==associations.length)
+   throw Error('Une variante est présente deux fois.');
+ return {lexicon:lines(el('terms').value),hotwords:lines(el('hints').value),
+   aliases:Object.fromEntries(associations),corrections:JSON.parse(el('rules').value)};
+}
+function show(result){
+ const context=query.has('id')?' · contexte de cette séance':'';
+ el('picked').textContent=result.model+' · budget de '+result.budget+' tokens'+context+' · '+
+   (result.selected===null?'Tokenizer indisponible':(result.selected.join(' · ')||'Aucun indice envoyé'));
+ el('skipped').textContent=result.skipped.length?(result.selected===null?'Indices candidats · ':'Indices hors budget · ')+result.skipped.join(' · '):'';
+ el('corrected').textContent=el('sample').value?(result.changes.length?'Résultat · ':'Aucun changement · ')+result.result:'';
+}
+async function submit(save){
+ if(pending||!revision)return;
+ el('error').textContent=el('status').textContent='';
+ pending=true;buttons();
+ try{
+   const result=await api(save?'/lexicon-data':'/lexicon-preview',{method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({revision,lexicon:edits(),sample:el('sample').value})});
+   if(save){revision=result.revision;el('status').textContent='Lexique enregistré.'}
+   show(result.preview||result);
+ }catch(error){el('error').textContent=error.message}
+ finally{pending=false;buttons()}
+}
+el('preview').onclick=()=>void submit(false);
+el('editor').onsubmit=event=>{event.preventDefault();void submit(true)};
+api('/lexicon-data').then(data=>{install(data);buttons();return submit(false)})
+ .catch(error=>{el('error').textContent=error.message});
+</script>
+</body></html>

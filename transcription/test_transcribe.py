@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from corrections import Correction, correct_text
 from quality import choose_retry, flags
 from settings import Vocabulary, campaign_profile_path, decoder_settings, limit_hints, vocabulary_for
 from transcribe import join_sentence_fragments, split_on_silence, transcribe_session
@@ -41,8 +42,12 @@ class TranscriptionTest(unittest.TestCase):
             for path, data in (
                 (session, {"hotwords": ["Les Hautes Rives"]}),
                 (root / "campaigns/aube", {"lexicon": ["Aurore"], "hotwords": ["Ronce"], "aliases": {"ronse": "Ronce"}}),
-                (root / "systems/jeu", {"hotwords": ["dé rouge"]}),
-                (root / "campaigns/autre", {"hotwords": ["Intrus"]}),
+                (root / "systems/jeu", {"hotwords": ["dé rouge"], "corrections": [
+                    {"variant": "jet corail-lle", "canonical": "jet Corail"},
+                ]}),
+                (root / "campaigns/autre", {"hotwords": ["Intrus"], "corrections": [
+                    {"variant": "jet corail-lle", "canonical": "jet Intrus"},
+                ]}),
                 (root, {"hotwords": ["Français"]}),
             ):
                 path.mkdir(exist_ok=True, parents=True)
@@ -54,6 +59,9 @@ class TranscriptionTest(unittest.TestCase):
             self.assertEqual(lex.candidates("On rejoint Ronse."), ["Ronce"])
             self.assertEqual(lex.candidates("Ronsera"), [])
             self.assertNotIn("intrus", lex.names)
+            self.assertEqual(correct_text("Un jet corail-lle.", lex.corrections)[0], "Un jet Corail.")
+            another = vocabulary_for({}, root, root / "profiles", "autre", session)
+            self.assertEqual(correct_text("Un jet corail-lle.", another.corrections)[0], "Un jet Intrus.")
             with self.assertRaises(ValueError):
                 vocabulary_for({"system": "../jeu"}, root, root / "profiles", "aube", session)
 
@@ -123,6 +131,58 @@ class TranscriptionTest(unittest.TestCase):
         self.assertEqual(join_sentence_fragments([first, second])[0]["text"], "C'est décidé.")
         intervening = dict(speakerId="b", startMs=210, endMs=450, text="Oui !")
         self.assertEqual(join_sentence_fragments([first, intervening, second]), [first, intervening, second])
+        first["text"], second["text"] = "Je", "ne sais pas."
+        self.assertEqual(join_sentence_fragments([first, second])[0]["text"], "Je ne sais pas.")
+        self.assertEqual(join_sentence_fragments([first, intervening, second]), [first, intervening, second])
+
+    def test_scoped_spellings_keep_numbers_negations_and_ordinary_words(self):
+        rules = [Correction.parse(entry) for entry in [
+            {"variant": "section corail-lle", "canonical": "section Corail"},
+            {"variant": "chevalier Anne-Na", "canonical": "chevalier Anna"},
+            {"variant": "Bonjour Oscar", "canonical": "Bonjour Oskar", "near": ["son perroquet"]},
+            {"variant": "avant l'heure du verre", "canonical": "avant l'heure du Verre"},
+        ]]
+        pairs = [
+            ("La section corail-lle annonce difficulté 5 et six succès.",
+             "La section Corail annonce difficulté 5 et six succès."),
+            ("C'est peut-être le chevalier Anne-Na, il n’a pas menti.", "C'est peut-être le chevalier Anna, il n’a pas menti."),
+            ("Bonjour Oscar, dit-il à son perroquet.", "Bonjour Oskar, dit-il à son perroquet."),
+            ("Bonjour Oscar. Il nourrit son perroquet.", "Bonjour Oscar. Il nourrit son perroquet."),
+            ("avant l’heure du verre", "avant l'heure du Verre"),
+            ("J'ai acheté un coca à Calais.", "J'ai acheté un coca à Calais."),
+        ]
+        for before, after in pairs:
+            with self.subTest(before=before):
+                self.assertEqual(correct_text(before, rules)[0], after)
+                self.assertEqual(correct_text(before, [])[0], before)
+        with self.assertRaises(ValueError):
+            Correction.parse({"variant": "six dés", "canonical": "dix dés"})
+        with self.assertRaises(ValueError):
+            Correction.parse({"variant": "coca", "canonical": "cocard"})
+        source = fixture("Il n’a pas voulu lancer six dés.", avg_logprob=-1.3)
+        for altered in ("Il a voulu lancer six dés.", "Il n’a pas voulu lancer dix dés."):
+            lex = Vocabulary([])
+            self.assertEqual(choose_retry(source, ["low-confidence"], [], [fixture(altered)], None, lex), "original")
+
+    def test_spelling_changes_are_audited_with_original_ids_and_timing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            speaker = "10000000000000001"
+            (folder / (speaker + ".wav")).touch()
+            model = fake_model()
+            model.transcribe.return_value = ([fixture("Je parle à la section corail-lle.")], None)
+            lex = Vocabulary([("campaign", {"corrections": [
+                {"variant": "section corail-lle", "canonical": "section Corail"},
+            ]})])
+            result = transcribe_session(folder, model, {}, lex)
+            row, = result["segments"]
+            self.assertEqual(row["text"], "Je parle à la section Corail.")
+            self.assertEqual((row["speakerId"], row["startMs"], row["endMs"]), (speaker, 0, 2000))
+            journal = [json.loads(line) for line in (folder / result["rawWhisper"]).read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(journal[1]["kind"], "window")
+            self.assertEqual(journal[2]["text"], "Je parle à la section corail-lle.")
+            self.assertEqual(journal[3]["rawSegmentIds"], row["rawSegmentIds"])
+            self.assertEqual(journal[3]["changes"][0]["before"], "section corail-lle")
 
     def test_overlap_rerun_and_interrupted_job(self):
         with tempfile.TemporaryDirectory() as temp:

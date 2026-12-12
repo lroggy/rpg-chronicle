@@ -13,8 +13,9 @@ from collections import Counter
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from corrections import correct_text
 from quality import choose_retry, flags, score
-from settings import campaign_profile_path, contained, decoder_settings, enabled, limit_hints, number, vocabulary_for
+from settings import DEFAULT_MODEL, campaign_profile_path, contained, decoder_settings, enabled, limit_hints, number, vocabulary_for
 
 
 SENTENCE_END = re.compile(r"""[.!?…][»”"'’)\]]*\s*$""")
@@ -233,7 +234,9 @@ def transcribe_session(directory, model, metadata, vocabulary, options=None, on_
             def emit(row):
                 raw.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
 
-            settings = {**decoder, "hotwords": hints, **{key: value for key, value in limits.items() if key != "encode"}}
+            settings = {**decoder, "hotwords": hints, **{key: value for key, value in limits.items() if key != "encode"},
+                        "corrections": [dict(variant=rule.variant, canonical=rule.canonical, near=rule.near)
+                                        for rule in vocabulary.corrections]}
             emit(dict(kind="run", runId=run_id, configuration=settings, **metadata))
             for index, track in enumerate(active_tracks, 1):
                 if on_track:
@@ -241,8 +244,18 @@ def transcribe_session(directory, model, metadata, vocabulary, options=None, on_
                 for window, (audio, offset) in enumerate(audio_windows(contained(directory, track.name)), 1):
                     segments.extend(decode_window(model, track, audio, offset, vocabulary, decoder,
                                                   ", ".join(hints) or None, limits, emit, stats, f"{index}:{window}"))
-        segments.sort(key=lambda s: (s["startMs"], s["endMs"], s["speakerId"]))
-        segments = join_sentence_fragments(segments, limits["continuationMs"])
+            segments.sort(key=lambda s: (s["startMs"], s["endMs"], s["speakerId"]))
+            segments = join_sentence_fragments(segments, limits["continuationMs"])
+            for segment in segments:
+                if segment.get("qualityFlags"):
+                    continue
+                corrected, changes = correct_text(segment["text"], vocabulary.corrections)
+                if changes:
+                    emit(dict(kind="correction", speakerId=segment["speakerId"], startMs=segment["startMs"],
+                              endMs=segment["endMs"], rawSegmentIds=segment["rawSegmentIds"], changes=changes))
+                    stats["spellingCorrections"] += len(changes)
+                    segment["spellingChanges"] = [{"before": c["before"], "after": c["after"]} for c in changes]
+                    segment["text"] = corrected
         result = dict(schemaVersion=1, **metadata, language=decoder["language"] or "auto", timeOrigin="session",
                       speakers=[p.stem for p in tracks], segments=segments, transcriptionRun=run_id,
                       rawWhisper=raw_name, diagnostics=dict(stats))
@@ -269,6 +282,8 @@ def main():
     parser.add_argument("session")
     parser.add_argument("--device", choices=["cpu", "cuda"])
     parser.add_argument("--progress", action="store_true")
+    parser.add_argument("--excerpt", nargs=3, metavar=("SPEAKER", "START_MS", "END_MS"))
+    parser.add_argument("--hint")
     args = parser.parse_args()
     config = json.loads(campaign_profile_path(args.config).read_text(encoding="utf-8-sig"))
     campaign = config["campaign"]
@@ -278,7 +293,7 @@ def main():
     if directory.resolve() != directory:
         raise ValueError("Dossier de transcription indirect")
     options = config.get("transcription", {})
-    name = options.get("model", "faster-whisper-small")
+    name = options.get("model", DEFAULT_MODEL)
     if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
         raise ValueError("Nom du dossier modèle invalide")
     local_model = contained(Path("models"), name)
@@ -303,6 +318,26 @@ def main():
     if args.progress:
         report_track(0, 0)
     model = WhisperModel(str(local_model), device=device, compute_type=precision, local_files_only=True)
+    if args.excerpt:
+        speaker, first, last = args.excerpt
+        start, end = int(first), int(last)
+        if not re.fullmatch(r"[0-9]{17,20}", speaker) or not 0 <= start < end <= start + 60000:
+            raise ValueError("Extrait invalide")
+        track = directory / (speaker + ".wav")
+        if track.resolve() != track:
+            raise ValueError("Piste indirecte")
+        clip, offset = retry_clip(track, start, end)
+        if not clip:
+            raise ValueError("Extrait audio indisponible")
+        encode = lambda text: model.hf_tokenizer.encode(text, add_special_tokens=False).ids
+        hints = limit_hints([args.hint], encode, 24) if args.hint else []
+        if args.hint and not hints:
+            raise ValueError("Indice trop long pour Whisper")
+        decoded, _ = model.transcribe(clip, **decoder_settings(options), hotwords=", ".join(hints) or None)
+        text = "".join(word.word for piece in decoded for word in (piece.words or [])
+                       if start <= offset + (word.start + word.end) * 500 < end).strip()
+        print(json.dumps({"text": text, "model": name}, ensure_ascii=False))
+        return
     meta = dict(campaign=campaign, sessionId=args.session, model=name, device=device, computeType=precision,
                 fasterWhisper=version("faster-whisper"), ctranslate2=version("ctranslate2"))
     result = transcribe_session(directory, model, meta, vocabulary, options,

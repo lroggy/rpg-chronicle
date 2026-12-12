@@ -21,22 +21,35 @@
 .ambiance-layout{--browser-height:clamp(440px,65vh,680px);display:grid;grid-template-columns:clamp(210px,26%,290px) minmax(0,1fr);gap:10px;margin-top:10px}
 #ambianceViewport{min-width:0;height:var(--browser-height);background:var(--line)}
 .music-library{height:var(--browser-height);min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;padding:10px}
-.music-library header{align-items:center;margin-bottom:8px;gap:4px}
+.music-library header{align-items:center;margin-bottom:5px;gap:4px;position:relative}
 .music-library h3{margin:0;font-size:1rem}
-#musicReload,#musicEdit,#musicTools button,#musicForm button{padding:4px 7px;font-size:.8rem}
-#musicTools,#musicForm{margin-bottom:8px}
-#musicPosition{margin:0 0 4px;color:var(--muted);overflow-wrap:anywhere}
+#musicReload,#musicAdd,#musicUndo,#musicForm button,.music-menu button{padding:4px 7px;font-size:.8rem}
+#musicForm{margin:2px 0 8px;padding:6px;border:1px solid var(--line);border-radius:4px}
 #musicForm label{font-size:.84rem;margin:0 0 4px}
 #musicForm input{width:100%;margin-bottom:6px;padding:4px 6px}
+#musicFilter{width:100%;margin-bottom:5px;padding:5px 7px;font-size:.86rem}
 #musicStatus{margin:0 0 6px;font-size:.86rem;color:var(--muted)}
+#musicUndo{align-self:start;margin-bottom:5px}
 #musicTree{overflow:auto;min-height:0}
 #musicTree ul{list-style:none;padding-inline-start:10px;margin:2px 0}
 #musicTree>ul{padding:0}
 #musicTree li{display:block;border:0;padding:1px 0;overflow-wrap:anywhere}
-#musicTree summary,#musicTree button{padding:5px 6px;font-size:.88rem}
-#musicTree button{display:block;width:100%;border:0;background:transparent;text-align:start;white-space:normal}
-#musicTree summary:hover,#musicTree button:hover{background:var(--field)}
-#musicTree [aria-current=true]{background:var(--field);color:var(--action)}
+#musicTree .music-row{position:relative;display:flex;align-items:center;gap:1px;border-radius:4px}
+#musicTree .music-row:hover,#musicTree .music-row:focus-within{background:var(--field)}
+#musicTree .music-caption{display:flex;align-items:baseline;gap:4px;flex:1;min-width:0;padding:5px 2px;border:0;background:transparent;text-align:start;white-space:normal;font-size:.88rem}
+#musicTree .music-caption span:first-child{min-width:0}
+#musicTree .music-icon{flex:none;padding:2px;width:20px;min-height:24px;border:0;background:transparent;font-size:.9rem}
+@media(hover:hover){
+  #musicTree .music-row:not(:hover):not(:focus-within) .music-icon:not([aria-expanded=true]){opacity:0}
+}
+#musicTree .music-icon:hover,#musicTree .music-icon:focus-visible{color:var(--action)}
+#musicTree .music-grip{cursor:grab}
+#musicTree .music-grip:active{cursor:grabbing}
+#musicTree .music-row[data-drop=before]{box-shadow:0 -2px var(--action)}
+#musicTree .music-row[data-drop=after]{box-shadow:0 2px var(--action)}
+.music-library [data-drop=inside]{outline:1px solid var(--action);background:var(--field)}
+#musicTree .music-duration{flex:none;color:var(--muted);font-size:.78rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.music-menu{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 5px;padding:4px;border:1px solid var(--line);border-radius:4px;background:var(--field)}
 @media(max-width:720px){.ambiance-layout{grid-template-columns:minmax(0,1fr)}.music-library{height:auto;max-height:300px}}
 #ambiance p:empty{display:none}
 .runtime-summary{display:inline-flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
@@ -102,6 +115,10 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <span id="phase" role="status">Connexion à la régie…</span>
 <time id="clock" title="Durée enregistrée">00:00</time>
 <div class="bar"><button class="primary" id="start">Enregistrer</button><button id="pause">Pause</button><button id="stop">Terminer et quitter</button><button id="retry" hidden>Relancer le traitement</button></div>
+<form id="markerForm" class="bar" hidden>
+<input id="markerLabel" aria-label="Libellé du repère, facultatif" placeholder="Libellé du repère (facultatif)" maxlength="120">
+<button>Ajouter un repère</button>
+</form>
 <small id="hint"></small></section>
 <details id="diceManagement" class="panel" aria-labelledby="diceTitle" hidden>
 <summary><span class="runtime-summary"><strong id="diceTitle">Gestion des dés</strong><span id="diceBot"></span></span></summary>
@@ -162,21 +179,15 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <p id="desktopError" role="alert"></p>
 <div class="ambiance-layout">
 <aside class="music-library" aria-labelledby="musicTitle">
-<header><h3 id="musicTitle">Musiques de campagne</h3><div class="bar">
-<button id="musicEdit" type="button" disabled>Modifier</button>
+<header id="musicRootDrop" title="Déposer ici pour déplacer à la racine"><h3 id="musicTitle">Musiques de campagne</h3><div class="bar">
+<button id="musicAdd" type="button" aria-label="Ajouter à la racine" aria-expanded="false" disabled>+</button>
 <button id="musicReload" type="button" disabled>Actualiser</button>
 </div></header>
+<div id="musicRootMenu" class="music-menu" hidden></div>
+<input id="musicFilter" type="search" aria-label="Filtrer les musiques et dossiers" placeholder="Filtrer les musiques et dossiers" disabled>
 <p id="musicStatus" role="status"></p>
-<div id="musicTools" hidden>
-<p id="musicPosition"></p>
-<div class="bar">
-<button id="musicRoot" type="button">Racine</button>
-<button id="musicAddFolder" type="button">Ajouter un dossier</button>
-<button id="musicAddTrack" type="button">Ajouter une musique</button>
-<button id="musicRename" type="button" hidden>Modifier l’entrée</button>
-<button id="musicRemove" class="danger" type="button" hidden>Supprimer</button>
-</div>
-</div>
+<button id="musicUndo" type="button" hidden>Annuler le déplacement</button>
+<div id="musicFormHome">
 <form id="musicForm" hidden>
 <label for="musicLabel">Nom</label>
 <input id="musicLabel" required>
@@ -184,6 +195,7 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <input id="musicUrl" type="url" maxlength="8192">
 <div class="bar"><button id="musicSave" class="primary" type="submit">Enregistrer</button><button id="musicCancel" type="button">Annuler</button></div>
 </form>
+</div>
 <div id="musicTree"></div>
 </aside>
 <div id="ambianceViewport"></div>
@@ -200,13 +212,19 @@ li>span:first-child{min-width:0;overflow-wrap:anywhere}
 <div class="runtime-details">
 <section><h3>Activité de la régie</h3><p id="runtimeStage"></p></section>
 <section><h3>Ollama</h3><p id="runtimeOllamaConfig"></p><ul id="runtimeOllama"></ul></section>
-<section><h3>Transcription · Whisper</h3><p id="runtimeWhisper"></p></section>
+<section><h3>Transcription · Whisper</h3>
+<label for="runtimeWhisperModel">Modèle de transcription</label>
+<select id="runtimeWhisperModel" aria-describedby="runtimeWhisper" disabled></select>
+<p id="runtimeWhisper"></p><p id="runtimeWhisperError" role="alert"></p>
+<a id="runtimeLexicon" target="_blank" rel="noopener" hidden>Éditer le lexique de la campagne</a>
+</section>
 <section><h3>Carte graphique</h3><div id="runtimeGpu"></div></section>
 </div>
 </details>
 <section id="report" class="panel" hidden><h2>Bilan de session</h2>
 <label for="history">Session à consulter</label><select id="history"></select>
 <p id="reportStatus" role="status"></p><p id="reportModel"></p><p id="duration"></p><ul id="trackReport"></ul><p id="interruptions"></p>
+<section id="reportMarkers" hidden><h3>Repères de séance</h3><ul id="reportMarkerList"></ul></section>
 <div id="transcriptActions" class="report-actions" hidden>
 <a id="reviewTranscript" class="button-link report-link primary" target="_blank" rel="noopener">Relire et corriger<small>Écouter les extraits</small></a>
 <a id="openTranscript" class="button-link report-link" target="_blank" rel="noopener">Texte brut<small>Dialogue horodaté</small></a>
@@ -354,7 +372,8 @@ function render(){
    edit.textContent=p.characterProfile?.role==='mj'?'MJ':p.characterProfile?.characters?.join(' / ')||'Personnage';
    edit.setAttribute('aria-label','Configurer les personnages de '+p.name);
    row.querySelector('span').textContent=' '+p.name;
-   const trackState=p.included?(p.aboveThreshold?'Son détecté · ':p.active?'Audio reçu · ':''):'Piste exclue · ';
+   const trackState=!p.included?'Piste exclue · ':p.aboveThreshold?'Son détecté · ':p.active?'Audio reçu · ':
+     p.lastPacketAgoMs==null?'Aucun audio reçu · ':'Dernier paquet il y a '+elapsed(p.lastPacketAgoMs)+' · ';
    row.querySelector('small').textContent=trackState+sizeFormat.format(p.bytes/1024)+' Kio'+
      (Number.isFinite(p.activityMs)?' · '+elapsed(p.activityMs)+' au-dessus du seuil':'');
  }
@@ -362,6 +381,8 @@ function render(){
  if(participantEditor&&!participants.some(person=>person.id===participantEditor))closeParticipant();
  renderParticipation(s,live);
  renderDice();
+ el('markerForm').hidden=s?.phase!=='Enregistrement';
+ el('markerLabel').disabled=el('markerForm').querySelector('button').disabled=locked;
  renderAIActivity();
  updateReport();
 }
@@ -383,8 +404,26 @@ function renderAIActivity(){
  const ollama=state.models?.ollama.model;
  el('runtimeOllamaConfig').textContent=ollama?'Modèle configuré · '+ollama:'Choisis une campagne pour voir son modèle.';
  const whisper=state.models?.whisper;
- el('runtimeWhisper').textContent=whisper?whisperName(whisper)+' · modèle configuré':
-   'Choisis une campagne pour voir son modèle.';
+ const lexicon=el('runtimeLexicon');
+ lexicon.hidden=!state.campaign;
+ if(state.campaign)lexicon.href='/lexicon?'+new URLSearchParams({campaign:state.campaign});
+ const picker=el('runtimeWhisperModel');
+ const installed=whisper?.installed||[];
+ const key=JSON.stringify([state.campaign,whisper?.model,installed]);
+ if(picker.dataset.options!==key){
+   picker.dataset.options=key;
+   const names=whisper?[...new Set([whisper.model,...installed])]:[];
+   picker.replaceChildren(...names.map(name=>{
+     const option=new Option(whisperName({model:name})+(installed.includes(name)?'':' · non installé'),name);
+     option.disabled=!installed.includes(name);
+     return option;
+   }));
+   picker.value=whisper?.model||'';
+ }
+ picker.disabled=pending||state.busy||Boolean(transcription&&state.session?.phase==='Traitement local')||!installed.length;
+ el('runtimeWhisper').textContent=whisper?
+   (whisper.device==='cpu'?'CPU':'GPU (CUDA)')+' · choix enregistré pour cette campagne':
+   'Choisis une campagne pour régler son modèle.';
 }
 function renderMachine(){
  const ollama=el('runtimeOllama');
@@ -509,6 +548,19 @@ function drawReport(){
    ' · Enregistrement actif '+elapsed(d.recorded)):'';
  el('reportRetry').textContent=interrupted?'Récupérer et transcrire':'Relancer la transcription';
  el('interruptions').textContent=d?(d.pauses.length?d.pauses.map(p=>elapsed(p.ms)+' · '+p.reason).join(' / '):'Aucune interruption consignée.'):'';
+ const markers=d?.markers||[];
+ el('reportMarkers').hidden=!markers.length;
+ el('reportMarkerList').replaceChildren(...markers.map(marker=>{
+   const row=document.createElement('li');
+   const text=elapsed(marker.ms)+' · '+marker.label;
+   if(d.hasTranscript){
+     const link=document.createElement('a');
+     link.href='/review?'+new URLSearchParams({campaign:state.campaign,id:d.id,at:marker.ms});
+     link.textContent=text;
+     row.append(link);
+   }else row.textContent=text;
+   return row;
+ }));
  el('trackReport').replaceChildren(...(d?.tracks||[]).map(t=>{
    const li=document.createElement('li'), name=document.createElement('strong'), detail=document.createElement('small');
    name.textContent=t.name;
@@ -596,12 +648,30 @@ async function action(command,campaign,participant='',confirmation='',bot=''){
    if(command==='delete-session'){
      historyKey='';
      el('sessionNotice').textContent='Session supprimée.';
+   }else if(command==='mark'){
+     el('markerLabel').value='';
+     el('sessionNotice').textContent='Repère ajouté.';
    }
  }catch(e){el('error').textContent=e.message}
  finally{pending=false;await refresh()}
 }
 el('campaign').onchange=()=>action('select',el('campaign').value);
+el('markerForm').onsubmit=event=>{
+ event.preventDefault();
+ void action('mark',state.campaign,el('markerLabel').value);
+};
 el('botChoice').onchange=()=>action('select-bot',state.campaign,'','',el('botChoice').value);
+el('runtimeWhisperModel').onchange=async()=>{
+ if(pending)return;
+ const picker=el('runtimeWhisperModel');
+ const params=new URLSearchParams({command:'select-whisper',campaign:state.campaign,model:picker.value});
+ const feedback=el('runtimeWhisperError');
+ feedback.textContent='';
+ pending=true;renderAIActivity();
+ try{await api('/action?'+params,'POST')}
+ catch(e){feedback.textContent=e.message;picker.dataset.options=''}
+ finally{pending=false;await refresh()}
+};
 const participantForm=el('participantForm');
 let participantEditor;
 function participantFields(){el('participantCharacters').hidden=el('participantRole').value!=='joueur'}

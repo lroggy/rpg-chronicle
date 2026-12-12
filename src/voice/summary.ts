@@ -1,7 +1,7 @@
 import { createReadStream, lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { captureState, isClosure, readJournal } from './journal.js';
+import { captureState, isClosure, readJournal, sessionMarkers } from './journal.js';
 import { dialogueText } from './dialogue.js';
 
 const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/;
@@ -60,6 +60,11 @@ export async function transcript(campaign: string, id: string) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return readFile(current, 'utf8');
   }
+}
+
+export async function readSessionMarkers(campaign: string, id: string) {
+  const journal = await safeFile(campaign, id, 'events.jsonl');
+  return sessionMarkers(readJournal(await readFile(journal, 'utf8')));
 }
 
 async function packetTimes(file: string) {
@@ -129,6 +134,6 @@ export async function sessionSummary(campaign: string, id: string) {
     end = Math.max(events.at(-1)?.ms ?? 0, lastPacket ?? 0);
     if (started !== null && lastPacket !== null) recorded += Math.max(0, lastPacket - started);
   }
-  return { id,date,end,recorded,pauses,tracks,status,lastPacket,transcription,
+  return { id,date,end,recorded,pauses,tracks,status,lastPacket,transcription,markers:sessionMarkers(events),
     hasAudio:tracks.some(t=>t.first!==null),hasTranscript:files.includes('transcript.txt') };
 }

@@ -30,10 +30,16 @@ Depuis la racine du dépôt, avec Python 3.12 x64 et un pilote NVIDIA compatible
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r transcription/requirements.txt
 .venv\Scripts\python.exe -m pip install nvidia-cublas-cu12==12.9.1.4
-.venv\Scripts\hf.exe download Systran/faster-whisper-small config.json tokenizer.json vocabulary.txt model.bin --revision 536b0662742c02347bc0e980a01041f333bce120 --local-dir models/faster-whisper-small
+.venv\Scripts\hf.exe download Systran/faster-whisper-medium config.json tokenizer.json vocabulary.txt model.bin --revision 08e178d48790749d25932bbc082711ddcfdfbc4f --local-dir models/faster-whisper-medium
 ```
 
 La transcription utilise exclusivement le modèle local. Pour une exécution CPU, passer --device cpu et omettre cuBLAS à l'installation. Sous Linux, utiliser .venv/bin/python. Le parcours GPU a été vérifié sur Windows avec Faster-Whisper 1.2.1, CTranslate2 4.9.1 et PyAV 16.1.0.
+
+**Medium** est le modèle par défaut. Dans la régie, ouvre **IA locale et GPU**, puis **Modèle de transcription** pour choisir un autre modèle installé dans `models/`. Le choix est enregistré dans le profil local de la campagne et s’applique au prochain traitement. Le bilan d’une séance conserve le nom du modèle effectivement utilisé.
+
+Dans **Relire et corriger**, la file **À vérifier** donne accès aux répliques signalées par le décodage et aux corrections automatiques relevées lors des nouvelles transcriptions. **Écouter la suivante** joue la piste du locuteur avec jusqu’à 2,5 s de contexte de chaque côté. Tu peux marquer un passage comme vérifié. Le choix est conservé lors de la réouverture de la séance.
+
+Pour réécouter un passage avec le modèle, ouvre **Retranscrire cette réplique**. Les bornes en secondes sont relatives à son début et permettent de choisir jusqu’à 60 s sur sa piste. Tu peux fournir un indice facultatif. La proposition reste dans la comparaison jusqu’à ce que tu la places dans l’éditeur, puis l’enregistres comme une correction ordinaire.
 
 Le bloc facultatif suivant dans la configuration privée d’une campagne règle le modèle, la langue, le VAD et le budget de contexte. Le français est forcé avec `language: "fr"`, et `"auto"` utilise la détection. La tâche est toujours `transcribe`, y compris quand une voix emploie des termes anglais.
 
@@ -68,6 +74,10 @@ Chaque fichier peut contenir `lexicon` pour le catalogue, `hotwords` pour une co
 - **Français général** · `local/transcription-lexicon.json`, pour les variantes de diagnostic communes.
 
 Les alias ne remplacent aucun mot dans le texte. Par défaut, ils sont consignés dans les décisions. L’option `retryAliases: true` peut déclencher une nouvelle écoute ciblée d’un passage peu confiant. Le candidat doit être reconnu sur l’audio et le reste du passage doit rester cohérent. Un passage marqué suspect est réécouté sans indices ni contexte précédent, dans la limite du budget de reprises. En cas de doute, le texte du premier passage reste signalé dans la relecture. Une suppression exige une seconde passe vide et un indice de non-parole.
+
+Une liste facultative `corrections` permet d’appliquer des graphies validées après le décodage. Chaque règle a une `variant` et une `canonical`. Une liste `near` exige au moins un indice près de la variante dans la même phrase. Elle est obligatoire pour remplacer un mot isolé. Par exemple, `{"variant":"section corail-lle","canonical":"section Corail"}` cible l’expression complète. Le journal brut conserve chaque changement, ses horodatages, la piste et les identifiants des segments d’origine. La passe de correction laisse les segments déjà signalés à vérifier. Les reprises et les corrections sont contrôlées pour préserver les nombres, les négations et certaines marques d’incertitude.
+
+**Éditer le lexique de la campagne** ouvre le catalogue, les indices, les variantes et les corrections. L’aperçu utilise le tokenizer du modèle sélectionné pour afficher les indices retenus et ceux hors budget. Depuis la relecture, l’aperçu inclut aussi les indices de la séance. L’enregistrement modifie le fichier local de la campagne.
 
 ## Brouillon de chronique locale
 

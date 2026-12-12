@@ -4,6 +4,7 @@ const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { workspacePages } = require('./workspace-pages.cjs');
 const { applyMediaVolume, fadeDuration } = require('./media-volume.cjs');
+const { readMediaDuration } = require('./media-duration.cjs');
 const { audioSource, isPublicWebHost } = require('./audio-source.cjs');
 
 const homepage = 'https://www.youtube.com/';
@@ -147,6 +148,10 @@ else {
         throw new Error('Navigation non autorisée.');
       }
       await navigate(url);
+    });
+    ipcMain.handle('ambiance:duration', (event, url) => {
+      if (event.sender !== control || !isDashboardFrame(event.senderFrame)) return null;
+      return readMediaDuration(site, url);
     });
     ipcMain.on('ambiance:position', (event, bounds) => {
       if (event.sender !== control || !isDashboardFrame(event.senderFrame)) return;

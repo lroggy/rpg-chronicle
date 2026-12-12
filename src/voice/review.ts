@@ -1,12 +1,14 @@
+import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { readJournal } from './journal.js';
 import { campaignParticipants, characterName } from './participants.js';
 
 export type Segment = { speakerId: string; startMs: number; endMs: number; text: string;
-  qualityFlags?: string[]; rawSegmentIds?: string[] };
+  qualityFlags?: string[]; rawSegmentIds?: string[]; spellingChanges?: { before: string; after: string }[] };
 const correctionsFile = 'transcript-corrections.json';
 const charactersFile = 'transcript-characters.json';
 const annotationsFile = 'transcript-annotations.json';
@@ -14,7 +16,7 @@ const tags = ['hors-jeu', 'rp', 'action', 'mj', 'règles'] as const;
 const dispositions = ['included', 'excluded', 'deleted'] as const;
 type Tag = typeof tags[number];
 type Disposition = typeof dispositions[number];
-type Annotation = { tag?: Tag; disposition?: Disposition };
+type Annotation = { tag?: Tag; disposition?: Disposition; checked?: boolean };
 
 function file(directory: string, name: string) {
   const path = join(directory, name);
@@ -76,6 +78,7 @@ function reviewMark(text: string, annotation: Annotation = {}, qualityFlags?: st
   const repetition = words.length >= 3 && words.every(word => word === words[0]);
   return {
     tag: annotation.tag ?? '',
+    checked: annotation.checked === true,
     disposition: annotation.disposition ?? (credit ? 'excluded' : 'included'),
     flag: credit ? 'Crédit de sous-titres probable' :
       repetition || qualityFlags?.includes('repetition-loop') ? 'Répétition à vérifier' :
@@ -111,6 +114,7 @@ export function transcriptRevision(campaign: string, directory: string, original
     const copy = { ...segment };
     delete copy.rawSegmentIds;
     delete copy.qualityFlags;
+    delete copy.spellingChanges;
     return copy;
   });
   const revisionInput = roles.some(({ role, character }) => role || character) ? [content, effective, roles] :
@@ -156,22 +160,24 @@ export function review(campaign: string, id: string) {
 }
 
 export function saveAnnotations(campaign: string, id: string, input: {
-  items: { index: number; key: string }[]; tag?: Tag | ''; disposition?: Disposition | '';
+  items: { index: number; key: string }[]; tag?: Tag | ''; disposition?: Disposition | ''; checked?: boolean;
 }) {
   const { directory, segments } = transcriptSource(campaign, id);
-  const { items, tag, disposition } = input ?? {};
+  const { items, tag, disposition, checked } = input ?? {};
   if (!Array.isArray(items) || !items.length || items.length > 300 ||
       (tag !== undefined && tag !== '' && !tags.includes(tag)) ||
       (disposition !== undefined && disposition !== '' && !dispositions.includes(disposition)) ||
-      (tag === undefined && disposition === undefined)) throw new Error('Annotation invalide.');
+      (checked !== undefined && typeof checked !== 'boolean') ||
+      (tag === undefined && disposition === undefined && checked === undefined)) throw new Error('Annotation invalide.');
   const edits = readEdits<Annotation>(directory, annotationsFile);
   for (const item of items) {
     const segment = item && Number.isInteger(item.index) ? segments[item.index] : undefined;
     if (!segment || key(segment, item.index) !== item.key) throw new Error('La transcription a changé. Recharge la page.');
     const current = edits[item.key] ?? {};
     const entry = { tag: tag === undefined ? current.tag : tag || undefined,
-      disposition: disposition === undefined ? current.disposition : disposition || undefined };
-    if (entry.tag || entry.disposition) edits[item.key] = entry;
+      disposition: disposition === undefined ? current.disposition : disposition || undefined,
+      checked: checked === undefined ? current.checked : checked || undefined };
+    if (entry.tag || entry.disposition || entry.checked) edits[item.key] = entry;
     else delete edits[item.key];
   }
   writeEdits(directory, annotationsFile, edits);
@@ -206,7 +212,7 @@ export function saveCorrection(campaign: string, id: string, change: { index: nu
     text === segment.text ? segment.qualityFlags : undefined) };
 }
 
-export async function audioExcerpt(campaign: string, id: string, index: number) {
+export async function audioExcerpt(campaign: string, id: string, index: number, context = false) {
   const { directory, segments } = transcriptSource(campaign, id);
   const segment = Number.isInteger(index) && index >= 0 ? segments[index] : undefined;
   if (!segment || !/^\d{17,20}$/.test(segment.speakerId) ||
@@ -222,8 +228,9 @@ export async function audioExcerpt(campaign: string, id: string, index: number) 
         header.readUInt16LE(34) !== 16 || header.toString('ascii', 36, 40) !== 'data') {
       throw new Error('Format de piste inattendu');
     }
-    const start = Math.max(0, segment.startMs - 350);
-    const end = Math.min(segment.endMs + 350, start + 121000);
+    const margin = context ? 2500 : 350;
+    const start = Math.max(0, segment.startMs - margin);
+    const end = Math.min(segment.endMs + margin, start + (context ? 125000 : 121000));
     const length = Math.min(Math.floor((await track.stat()).size - 44), header.readUInt32LE(40), end * 96) - start * 96;
     if (length <= 0) throw new Error('Aucun audio à cet horodatage');
     const pcm = Buffer.alloc(length - length % 2);
@@ -233,4 +240,32 @@ export async function audioExcerpt(campaign: string, id: string, index: number) 
     header.writeUInt32LE(pcm.length, 40);
     return Buffer.concat([header, pcm]);
   } finally { await track.close(); }
+}
+
+export async function proposeExcerpt(config: string, campaign: string, id: string, input: {
+  index?: number; key?: string; hint?: string; fromMs?: number; toMs?: number;
+}) {
+  const { segments } = transcriptSource(campaign, id);
+  const index = input?.index;
+  const segment = typeof index === 'number' && Number.isInteger(index) ? segments[index] : undefined;
+  if (!segment || index === undefined || key(segment, index) !== input.key) throw new Error('La réplique a changé. Recharge la page.');
+  const { speakerId } = segment;
+  const startMs = input.fromMs ?? segment.startMs;
+  const endMs = input.toMs ?? segment.endMs;
+  if (!/^\d{17,20}$/.test(speakerId) || !Number.isSafeInteger(startMs) || !Number.isSafeInteger(endMs) ||
+      startMs < segment.startMs || endMs > segment.endMs || startMs < 0 ||
+      endMs <= startMs || endMs - startMs > 60000) throw new Error('Choisis jusqu’à 60 secondes à l’intérieur de la réplique.');
+  const hint = input.hint;
+  if (typeof hint !== 'string' || hint.length > 120 || /\p{Cc}/u.test(hint)) throw new Error('Indice invalide.');
+  const python = resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const args = ['transcription/transcribe.py', config, id, '--excerpt', speakerId, String(startMs), String(endMs)];
+  if (hint.trim()) args.push('--hint=' + hint.trim());
+  try {
+    const { stdout } = await promisify(execFile)(python, args, {
+      windowsHide: true, timeout: 120000, maxBuffer: 256000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    });
+    return JSON.parse(stdout) as { text: string; model: string };
+  } catch {
+    throw new Error('Retranscription indisponible. Vérifie la piste WAV, le modèle installé et la longueur de l’indice.');
+  }
 }

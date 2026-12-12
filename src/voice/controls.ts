@@ -18,7 +18,7 @@ export interface VoiceControls {
     levelUnavailable: boolean;
     participation: { id: string; name: string; activityMs: number; gameMaster: boolean }[];
     participants: { id: string; included: boolean; name: string; bytes: number; activityMs: number;
-      active: boolean; aboveThreshold: boolean; characterProfile?: Participant }[];
+      active: boolean; aboveThreshold: boolean; lastPacketAgoMs: number | null; characterProfile?: Participant }[];
   };
   refreshParticipants(): void;
   action(command: string, participant?: string): Promise<void>;

@@ -1,8 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { genericProfilePath } from './config.js';
-import { resolveCampaignProfile } from '../campaign/profile.js';
+import { promisify } from 'node:util';
+import { campaignDirectory, directPath, resolveCampaignProfile, writeProfile } from '../campaign/profile.js';
 
 function term(value: unknown, optional = false) {
   const clean = typeof value === 'string' ? value.trim() : null;
@@ -14,6 +16,48 @@ function term(value: unknown, optional = false) {
 
 // Compare spelling conservatively across case and Unicode presentation variants.
 const spelling = (value: string) => value.normalize('NFKC').toLowerCase().replaceAll('ß', 'ss').replaceAll('ς', 'σ');
+
+function lexiconPath(campaign: string) {
+  const directory = campaignDirectory(campaign);
+  const path = resolve(directory, 'transcription-lexicon.json');
+  for (const entry of [resolve('local'), resolve('local', 'campaigns'), directory, path]) {
+    if (existsSync(entry)) directPath(entry);
+  }
+  return path;
+}
+
+export function readLexiconEditor(campaign: string) {
+  const path = lexiconPath(campaign);
+  const source = existsSync(path) ? readFileSync(path, 'utf8') : '{}';
+  return { revision: createHash('sha256').update(source).digest('hex'), lexicon: JSON.parse(source.replace(/^\uFEFF/, '')) };
+}
+
+export async function editLexicon(config: string, campaign: string, session: string, input: {
+  revision?: string; lexicon?: Record<string, unknown>; sample?: string;
+}, save: boolean) {
+  if (!input?.lexicon || typeof input.lexicon !== 'object' || Array.isArray(input.lexicon) ||
+      typeof input.sample !== 'string' || input.sample.length > 4000) throw new Error('Lexique ou phrase d’essai invalide.');
+  if (session && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(session)) throw new Error('Séance invalide.');
+  const python = resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const pending = promisify(execFile)(python, ['transcription/lexicon_preview.py', config, session || '_campaign'], {
+    windowsHide: true, timeout: 15000, maxBuffer: 512000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+  });
+  pending.child.stdin?.on('error', () => {});
+  pending.child.stdin?.end(JSON.stringify({ lexicon: input.lexicon, sample: input.sample }), 'utf8');
+  const { stdout } = await pending.catch(() => { throw new Error('Impossible de vérifier le lexique avec Python.'); });
+  const preview = JSON.parse(stdout);
+  if (preview.error) throw new Error(preview.error);
+  if (!save) return preview;
+  const path = lexiconPath(campaign);
+  const current = readLexiconEditor(campaign);
+  const checkRevision = (revision: string) => {
+    if (revision !== input.revision) throw new Error('Le lexique a changé. Recharge-le avant d’enregistrer.');
+  };
+  checkRevision(current.revision);
+  mkdirSync(dirname(path), { recursive: true });
+  writeProfile(path, { ...current.lexicon, ...input.lexicon }, () => checkRevision(readLexiconEditor(campaign).revision));
+  return { ...readLexiconEditor(campaign), preview };
+}
 
 export function addCampaignTerm(path: string, campaign: string, input: { word: unknown; alias?: unknown; scope?: string }) {
   const root = resolve('local');

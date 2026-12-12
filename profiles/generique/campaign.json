@@ -10,7 +10,7 @@
   "participants": {},
   "consentMode": "discord",
   "transcription": {
-    "model": "faster-whisper-small",
+    "model": "faster-whisper-medium",
     "device": "cuda"
   },
   "chronicle": {

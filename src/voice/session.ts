@@ -29,6 +29,13 @@ export class Session {
     }) + '\n');
   }
 
+  mark(label: string) {
+    if (!this.recording) throw new Error('Démarre l’enregistrement avant d’ajouter un repère.');
+    const text = label.trim();
+    if (text.length > 120 || /\p{Cc}/u.test(text)) throw new Error('Libellé de repère invalide.');
+    this.event('repère', { label: text || 'Repère de séance' });
+  }
+
   pause(reason: string) {
     if (this.recording) this.accumulated += performance.now() - this.started;
     this.recording = false;

@@ -8,6 +8,12 @@ interface JournalEvent {
   ids?: string[];
   incluse?: boolean;
   reason?: string;
+  label?: string;
+}
+
+export function sessionMarkers(events: JournalEvent[]) {
+  return events.filter(e => e.type === 'repère' && Number.isSafeInteger(e.ms) && e.ms >= 0 &&
+    typeof e.label === 'string').map(e => ({ ms: e.ms, label: e.label! }));
 }
 
 export function readJournal(text: string) {

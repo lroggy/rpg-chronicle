@@ -18,6 +18,10 @@ Dans la régie, sélectionner la campagne et le salon, puis cliquer sur **Rejoin
 
 Depuis le bilan, utilise **Relire et corriger**, **Texte brut**, **Texte corrigé** ou **Comptes-rendus**. Le bouton **Mémoire de campagne** ouvre la recherche de la campagne choisie. Ces pages s’ouvrent dans l’application Electron. Le lien **Régie vocale** redonne le focus à la fenêtre principale. Les pages Notion publiées s’ouvrent dans le navigateur habituel.
 
+Pendant la prise, **Ajouter un repère** consigne l’instant et le libellé facultatif sans interrompre l’enregistrement. Les repères du bilan et de la relecture ouvrent la réplique la plus proche. Dans **Pistes à enregistrer**, vérifie que chaque personne a reçu de l’audio quand elle prend la parole. La régie indique aussi les pistes exclues et l’ancienneté du dernier paquet enregistré.
+
+Dans **Comptes-rendus → Sources par fait**, ouvre la réplique citée ou son extrait sonore. Lorsque le compte-rendu est devenu obsolète après une correction, régénère-le pour retrouver les liens de ses sources.
+
 ## Navigateur d’ambiance dans la régie
 
 Relance **RPG-Chronicle.cmd**, puis déplie le bloc **Ambiance** dans la régie de bureau. Le navigateur à un onglet s’ouvre sur YouTube. Tu peux te connecter directement sur le site. Le profil de navigation persiste dans `local/ambiance-browser`. [Navigateurs compatibles avec la connexion Google](https://support.google.com/accounts/answer/7675428?hl=fr)
@@ -26,7 +30,11 @@ Pour ajouter des favoris à une campagne, place `musiques.json` à côté de son
 
 Colle le lien d’un morceau Suno, une page Notion avec un bloc audio ou une URL audio directe dans la barre d’adresse. Pour Notion, préfère le lien de la page si celui du fichier expire. Connecte-toi au site dans l’onglet si nécessaire. Les liens Spotify s’ouvrent aussi dans l’onglet. La lecture dépend notamment de la disponibilité de Widevine pour les pistes protégées. [Lecteur web Spotify](https://support.spotify.com/fr/article/web-player-help/) · [Fichiers audio dans Notion](https://www.notion.com/help/images-files-and-media)
 
-Clique sur **Modifier** dans **Musiques de campagne** pour gérer la bibliothèque depuis la régie. Sélectionne un dossier pour y ajouter un sous-dossier ou une musique. Sélectionne une entrée pour modifier son nom, son URL ou la supprimer. **Racine** permet d’ajouter une entrée au premier niveau. Chaque enregistrement met à jour le fichier local de la campagne. Si le fichier a changé depuis son ouverture, **Actualiser** charge la dernière version.
+Dans **Musiques de campagne**, le bouton **+** de l’en-tête ou d’un dossier permet d’ajouter une piste ou un dossier à cet emplacement. Le crayon ouvre le formulaire de la piste sous son titre. Le menu **⋯** permet de supprimer la piste ou de renommer et supprimer un dossier. Le filtre recherche les titres et les noms de dossier, accents facultatifs.
+
+Glisse la poignée d’une piste ou d’un dossier entre deux lignes, au centre d’un dossier ou sur l’en-tête pour revenir à la racine. Un dossier fermé s’ouvre si tu le survoles pendant le déplacement. Vide le filtre pour réorganiser la bibliothèque. Au clavier, place le focus sur la poignée et utilise **Alt + ↑/↓** pour changer l’ordre, **Alt + →** pour entrer dans le dossier précédent et **Alt + ←** pour sortir du dossier. **Annuler le déplacement** restaure le dernier déplacement tant que tu n’as pas enregistré une autre modification de l’arborescence. L’édition ne change pas la piste en cours de diffusion. **Actualiser** recharge le fichier si tu l’as modifié en dehors de la régie.
+
+La bibliothèque affiche la durée arrondie à la minute à droite du titre lorsqu’elle est connue. À l’ouverture d’un favori, la régie essaie de récupérer la durée fournie par la page et la mémorise en secondes dans le champ facultatif `durationSeconds`. Une page qui ne fournit pas de durée finie conserve son titre seul.
 
 ```json
 {
@@ -46,9 +54,9 @@ La diffusion démarre après avoir accumulé 1,5 s de son côté bot. Si la rés
 
 Le bot encode la musique en Opus stéréo à 48 kHz, avec un débit cible de 128 kbit/s. Pour comparer le rendu, écoute le même passage dans le navigateur intégré puis dans Discord, à niveau comparable. [Plage de débits recommandée pour la musique stéréo](https://www.rfc-editor.org/rfc/rfc7587.html#section-3.1.1)
 
-Le curseur **Volume d’ambiance** agit sur les médias HTML de la page avant la diffusion. Il sert aussi bien pendant l’écoute locale que pendant le partage Discord. La régie mémorise le dernier réglage.
+Le curseur **Volume d’ambiance** atténue le volume réglé dans le lecteur de la page, aussi bien à l’écoute locale que sur Discord. À 100 %, le lecteur garde son niveau, à 50 % la régie l’atténue d’environ 18 dB et à 0 % elle coupe le son. Entre 1 % et 100 %, chaque point correspond à environ 0,36 dB. La régie mémorise le dernier réglage.
 
-Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le curseur **Intensité du fondu** règle la durée de la baisse et de la remontée. À 0 % le fondu est désactivé. À 50 %, chaque phase dure 2 s, et à 100 %, elle dure 4 s. Le nouveau morceau remonte jusqu’au réglage **Volume d’ambiance** dès qu’il commence à jouer. La régie mémorise l’intensité choisie.
+Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le curseur **Intensité du fondu** règle la durée de la baisse et de la remontée. À 0 % le fondu est désactivé. À 50 %, chaque phase dure 2 s, et à 100 %, elle dure 4 s. La première piste descend depuis le niveau auquel elle joue. La suivante remonte depuis le silence jusqu’à son propre niveau, atténué par le volume d’ambiance. La régie mémorise l’intensité choisie.
 
 ## Écouter et valider
 

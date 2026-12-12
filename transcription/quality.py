@@ -5,6 +5,7 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 
+from corrections import protected_tokens
 from settings import spelling, TOKENS
 
 
@@ -87,7 +88,7 @@ def choose_retry(item, reasons, candidates, retry, info, vocabulary, language="f
     original_words = len(words(item.text))
     retry_text = " ".join(candidate.text.strip() for candidate in retry)
     retry_words = len(words(retry_text))
-    if retry_words and not any(suspect):
+    if retry_words and not any(suspect) and protected_tokens(item.text) == protected_tokens(retry_text):
         if reasons:
             if reasons != ["low-confidence"] or retry_words >= max(1, original_words * .6):
                 return "retry"

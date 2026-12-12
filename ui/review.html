@@ -34,7 +34,8 @@ li article{margin:6px 0 10px 21px;padding:clamp(10px,2vw,20px);background:var(--
 <body><main>
 <header><div><small>RPG Chronicle · <span id="campaign"></span></small><h1>Relire la transcription</h1></div>
 <div class="bar"><a class="button-link" href="/">Régie vocale</a>
-<a class="button-link" id="openCorrectedTranscript" target="_blank" rel="noopener">Texte corrigé</a></div></header>
+<a class="button-link" id="openCorrectedTranscript" target="_blank" rel="noopener">Texte corrigé</a>
+<a class="button-link" id="openCampaignLexicon" target="_blank" rel="noopener">Lexique de campagne</a></div></header>
 <p id="error" role="alert"></p>
 <article id="editor" class="panel" hidden>
 <h2 id="selection"></h2>
@@ -66,7 +67,29 @@ li article{margin:6px 0 10px 21px;padding:clamp(10px,2vw,20px);background:var(--
 <span id="lexiconStatus" role="status"></span></div>
 </form>
 <details><summary>Texte d’origine</summary><p id="original"></p></details>
+<p id="qualityDetail"></p>
+<button type="button" id="qualityCheck" hidden>Marquer comme vérifiée</button>
+<button type="button" id="listenContext">Écouter avec contexte</button>
+<details id="retryExcerpt"><summary>Retranscrire cette réplique</summary>
+<form id="excerptForm" class="bar">
+<input id="excerptHint" maxlength="120" aria-label="Indice Whisper (facultatif)" placeholder="Indice Whisper (facultatif)">
+<label>Début (s) <input id="excerptFrom" type="number" min="0" step="0.001" required></label>
+<label>Fin (s) <input id="excerptTo" type="number" min="0" step="0.001" required></label>
+<button id="excerptRun">Comparer avec Whisper</button>
+</form>
+<p id="excerptStatus" role="status"></p>
+<div id="excerptComparison" hidden>
+<p><strong>Texte actuel</strong></p><p id="excerptBefore"></p>
+<p><strong>Proposition de Whisper</strong></p><p id="excerptAfter"></p>
+<button type="button" id="excerptUse">Placer la proposition dans l’éditeur</button>
+</div>
+</details>
 </article>
+<div class="bar" id="reviewNavigation">
+<label>À vérifier <select id="reviewQueue"><option value="">Aucune réplique</option></select></label>
+<button type="button" id="nextReview" disabled>Écouter la suivante</button>
+<label id="markerPicker" hidden>Repères de séance <select id="reviewMarkers"></select></label>
+</div>
 <div id="bulk" class="bar">
 <button id="selectPage" disabled>Sélectionner la page</button>
 <button id="clearSelection" disabled>Vider la sélection</button>
@@ -92,15 +115,20 @@ const el=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search);
 const pageSize=12;
 const editor=el('editor'), editorHome=editor.parentElement;
-let segments=[], page=0, selected, editorOpen=false, saving=false, selectionAnchor;
+let segments=[], page=0, selected, editorOpen=false, saving=false, selectionAnchor, excerptPending=false;
 const checked=new Set(), rows=new Map(), turnRows=new Map(), speakerColors=new Map();
 const palette=Array.from({length:8},(_,i)=>'var(--speaker-'+(i+1)+')');
 const tagNames={'hors-jeu':'Hors-jeu',rp:'Parole en personnage',action:'Action',mj:'Interaction MJ','règles':'Règles'};
+const reasons={'low-confidence':'Confiance faible','repetition-loop':'Répétition','catalogue-density':'Densité élevée de noms',
+  'subtitle-credit':'Crédit de sous-titres','likely-non-speech':'Parole incertaine','unexpected-script':'Caractères inattendus',
+  'high-compression':'Texte répétitif','collapsed-timing':'Horodatage trop court','excessive-word-rate':'Débit inhabituel',
+  'replacement-character':'Caractère illisible'};
 el('campaign').textContent=query.get('campaign')||'';
 const exportQuery=new URLSearchParams(query);
 exportQuery.delete('index');
 exportQuery.set('mode','corrected');
 el('openCorrectedTranscript').href='/transcript-view?'+exportQuery;
+el('openCampaignLexicon').href='/lexicon?'+new URLSearchParams({campaign:query.get('campaign')||'',id:query.get('id')||''});
 function timestamp(ms){
   const total=Math.floor(ms/1000);
   return [Math.floor(total/3600),Math.floor(total/60)%60,total%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -144,6 +172,32 @@ function showPageOf(item){
   if(!item)return;
   const index=visibleTurns().findIndex(turn=>turn.items.includes(item));
   if(index>=0)page=Math.floor(index/pageSize);
+}
+function queueItems(){return segments.filter(item=>!item.checked&&item.disposition!=='deleted'&&
+  (item.flag||item.spellingChanges?.length))}
+function reviewQueue(){
+  const queue=queueItems(), picker=el('reviewQueue');
+  picker.replaceChildren(new Option(queue.length?queue.length+' à vérifier':'Aucune réplique',''),
+    ...queue.map(item=>new Option(timestamp(item.startMs)+' · '+item.speaker+' · '+
+      (item.flag||'Correction automatique'),item.index)));
+  picker.disabled=saving||!queue.length;
+  el('nextReview').disabled=picker.disabled;
+  const changes=selected?.spellingChanges?.map(change=>change.before+' → '+change.after)||[];
+  el('qualityDetail').textContent=[...(selected?.flag?(selected.qualityFlags?.map(flag=>reasons[flag]||flag)||[selected.flag]):[]),...changes].join(' · ');
+  el('qualityCheck').hidden=!selected||(!selected.flag&&!changes.length&&!selected.checked);
+  el('qualityCheck').disabled=saving;
+  el('qualityCheck').textContent=selected?.checked?'Remettre à vérifier':'Marquer comme vérifiée';
+}
+function openAt(ms){
+  const available=segments.filter(item=>item.disposition!=='deleted');
+  const item=available.find(item=>item.endMs>=ms)||available.at(-1);
+  if(item)jumpTo(item);
+}
+function jumpTo(item, listen=false){
+  if(!item||!select(item))return;
+  showPageOf(item);list();openSelectedGroup();
+  editor.scrollIntoView({block:'center'});
+  if(listen)void listenTo(item,true);
 }
 function segmentRow(item){
   let entry=rows.get(item.index);
@@ -264,6 +318,7 @@ function list(){
     nav.querySelector('[data-page-step="1"]').disabled=saving||page+1>=totalPages;
   }
   bulk();
+  reviewQueue();
 }
 function bulk(){
   el('excludeSelection').disabled=el('restoreSelection').disabled=saving||!checked.size||checked.size>300;
@@ -324,10 +379,16 @@ function select(item,toggle=false){
   }));
   el('correction').value=item.text;
   el('original').textContent=item.original;
+  el('retryExcerpt').open=false;
+  el('excerptComparison').hidden=true;
+  el('excerptStatus').textContent='';
+  el('excerptHint').value='';
+  const duration=(item.endMs-item.startMs)/1000;
+  el('excerptFrom').max=el('excerptTo').max=duration;
+  el('excerptFrom').value=0;
+  el('excerptTo').value=Math.min(60,duration);
   updateMarkControls();
-  const params=new URLSearchParams(query);
-  params.set('index',item.index);
-  el('audio').src='/review-audio?'+params;
+  setAudioSource(item);
   list();
   openSelectedGroup();
   return true;
@@ -336,15 +397,25 @@ function openSelectedGroup(){
   const group=selected&&editorOpen&&rows.get(selected.index)?.row.closest('.dialogue-group');
   if(group)group.open=true;
 }
-async function listenTo(item){
+function setAudioSource(item,context=false){
+  const params=new URLSearchParams(query);
+  params.set('index',item.index);
+  if(context)params.set('context','1');
+  const src='/review-audio?'+params;
+  if(el('audio').getAttribute('src')!==src)el('audio').src=src;
+}
+async function listenTo(item,context=false){
   if(!select(item))return;
+  setAudioSource(item,context);
   el('audioError').textContent='';
   try{await el('audio').play()}
   catch(error){
-    if(selected===item&&error.name!=='AbortError')el('audioError').textContent='Extrait audio indisponible pour cette réplique.';
+    if(selected===item&&error.name!=='AbortError')el('audioError').textContent=error.name==='NotAllowedError'
+      ?'Clique sur Lecture pour lancer l’extrait.':'Extrait audio indisponible pour cette réplique.';
   }
 }
 el('audio').onerror=()=>{el('audioError').textContent='Extrait audio indisponible pour cette réplique.'};
+el('listenContext').onclick=()=>{if(selected)void listenTo(selected,true)};
 el('attribution').onsubmit=async event=>{
   event.preventDefault();
   if(saving||!selected)return;
@@ -442,6 +513,44 @@ for(const button of document.querySelectorAll('[data-page-step]')){
     }
   };
 }
+el('reviewQueue').onchange=event=>{
+  if(event.target.value!=='')jumpTo(segments[Number(event.target.value)]);
+};
+el('nextReview').onclick=()=>{
+  const queue=queueItems();
+  jumpTo(queue.find(item=>item.index>(selected?.index??-1))||queue[0],true);
+};
+el('qualityCheck').onclick=()=>{if(selected)void annotate([selected],{checked:!selected.checked})};
+el('excerptForm').onsubmit=async event=>{
+  event.preventDefault();
+  if(!selected||saving||excerptPending)return;
+  const item=selected, status=el('excerptStatus');
+  excerptPending=el('excerptRun').disabled=true;
+  el('excerptComparison').hidden=true;
+  status.textContent='Whisper traite l’extrait audio…';
+  try{
+    const result=await request('/review-retranscribe',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({index:item.index,key:item.key,hint:el('excerptHint').value,
+        fromMs:item.startMs+Math.round(el('excerptFrom').valueAsNumber*1000),
+        toMs:item.startMs+Math.round(el('excerptTo').valueAsNumber*1000)})});
+    if(selected!==item)return;
+    status.textContent=result.text?'Proposition · '+result.model:'Aucune parole restituée par Whisper.';
+    el('excerptBefore').textContent=el('correction').value;
+    el('excerptAfter').textContent=result.text;
+    el('excerptComparison').hidden=!result.text;
+  }catch(error){if(selected===item)status.textContent=error.message}
+  finally{excerptPending=el('excerptRun').disabled=false}
+};
+el('excerptUse').onclick=()=>{
+  el('correction').value=el('excerptAfter').textContent;
+  el('correction').focus();
+};
+el('reviewMarkers').onchange=event=>{if(event.target.value!=='')openAt(Number(event.target.value))};
+request('/review-markers').then(items=>{
+  el('markerPicker').hidden=!items.length;
+  el('reviewMarkers').replaceChildren(new Option('Choisir un repère',''),...items.map(item=>new Option(
+    timestamp(item.ms)+' · '+item.label,item.ms)));
+}).catch(()=>{});
 request('/review-data').then(items=>{
   segments=items;
   const parameter=query.get('index');
@@ -450,7 +559,9 @@ request('/review-data').then(items=>{
     if(segments[index].disposition==='deleted')el('showDeleted').checked=true;
     showPageOf(segments[index]);select(segments[index]);
     editor.scrollIntoView({block:'center'});
-  }else list();
+    if(query.get('listen')==='1')void listenTo(segments[index]);
+  }else if(query.has('at')&&/^\d+$/.test(query.get('at')))openAt(Number(query.get('at')));
+  else list();
 }).catch(error=>{el('error').textContent=error.message;list()});
 </script>
 </body></html>

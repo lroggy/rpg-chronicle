@@ -3,11 +3,11 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { ChannelType, REST, Routes, type APIChannel } from 'discord.js';
-import { deleteSession, sessionList, sessionSummary, transcript } from './summary.js';
+import { deleteSession, readSessionMarkers, sessionList, sessionSummary, transcript } from './summary.js';
 import { processInBackground } from './process.js';
-import { audioExcerpt, saveAnnotations, saveCharacter, saveCorrection } from './review.js';
+import { audioExcerpt, proposeExcerpt, saveAnnotations, saveCharacter, saveCorrection } from './review.js';
 import { correctedTranscriptFile, reviewDialogue, writeCorrectedTranscript } from './dialogue.js';
-import { addCampaignTerm } from './lexicon.js';
+import { addCampaignTerm, editLexicon, readLexiconEditor } from './lexicon.js';
 import { chronicleOptions, discordToken, genericProfilePath, readVoiceConfig } from './config.js';
 import { saveCampaignSetup } from './setup.js';
 import { saveParticipant } from './participants.js';
@@ -17,8 +17,9 @@ import { readReports, saveReport } from './reports.js';
 import { searchCampaignMemory } from './memory.js';
 import { record } from './bot.js';
 import { machineStatus } from './runtime-status.js';
+import { defaultWhisperModel, installedWhisperModels, saveWhisperModel } from './transcription-models.js';
 import { ambianceChunk } from './ambiance.js';
-import { readMusicLibrary, saveMusicLibrary } from './music-library.js';
+import { readMusicLibrary, rememberMusicDuration, saveMusicLibrary } from './music-library.js';
 import { openDesktopWindow } from './desktop-window.js';
 import type { VoiceControls } from './controls.js';
 import { startDiceBots } from '../dice/discord.js';
@@ -67,7 +68,7 @@ export async function dashboard(open = true) {
   let selected = profiles.size === 1 ? profiles.keys().next().value ?? '' : '';
   const pages = new Map([
     ['/', 'voice.html'], ['/review', 'review.html'], ['/reports', 'reports.html'], ['/transcript-view', 'transcript.html'],
-    ['/memory', 'memory.html'], ['/campaign-setup', 'campaign-setup.html'],
+    ['/memory', 'memory.html'], ['/campaign-setup', 'campaign-setup.html'], ['/lexicon', 'lexicon.html'],
   ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
   const ambianceScripts = new Map(['ambiance-worklet.js', 'ambiance-desktop.js', 'ambiance-broadcast.js'].map(name =>
@@ -122,7 +123,8 @@ export async function dashboard(open = true) {
           dice: dice.view(selected), campaignSetupRevision,
           models: profile ? {
             ollama: { model: ollama?.model, port: ollama?.port },
-            whisper: { model: profile.config.transcription?.model ?? 'faster-whisper-small', device: profile.config.transcription?.device ?? 'cuda' },
+            whisper: { model: profile.config.transcription?.model ?? defaultWhisperModel,
+              device: profile.config.transcription?.device ?? 'cuda', installed: installedWhisperModels() },
           } : undefined,
         });
       } else if (req.method === 'GET' && url.pathname === '/dice/channels') {
@@ -139,7 +141,7 @@ export async function dashboard(open = true) {
       } else if (req.method === 'GET' && url.pathname === '/ambiance/status') {
         json(session?.ambiance.status() ?? null);
       } else if (url.pathname === '/ambiance/library' &&
-          (req.method === 'GET' || (req.method === 'PUT' && req.headers.origin === origin))) {
+          (req.method === 'GET' || (['PUT', 'PATCH'].includes(req.method ?? '') && req.headers.origin === origin))) {
         const campaign = url.searchParams.get('campaign');
         if (!profile || campaign !== selected) throw new Error('La campagne sélectionnée a changé.');
         const directory = profile.path === genericProfilePath ? join(root, 'generique') : dirname(profile.path);
@@ -153,7 +155,8 @@ export async function dashboard(open = true) {
             chunks.push(chunk);
           }
           if (campaign !== selected) throw new Error('La campagne sélectionnée a changé.');
-          json(saveMusicLibrary(directory, JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+          const input: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          json(req.method === 'PATCH' ? rememberMusicDuration(directory, input) : saveMusicLibrary(directory, input));
         }
       } else if (req.method === 'GET' && url.pathname === '/desktop/status') {
         json(desktopService);
@@ -258,16 +261,34 @@ export async function dashboard(open = true) {
             finally { publishing.delete(publicationKey); }
           }
         } else res.writeHead(404).end();
-      } else if (['/review-data', '/review-audio', '/review-save', '/review-lexicon', '/review-character', '/review-annotations'].includes(url.pathname)) {
+      } else if (url.pathname === '/lexicon-data' || url.pathname === '/lexicon-preview') {
+        const campaign = url.searchParams.get('campaign') ?? '';
+        const target = profiles.get(campaign);
+        if (!target) throw new Error('Campagne indisponible.');
+        if (req.method === 'GET' && url.pathname === '/lexicon-data') json(readLexiconEditor(campaign));
+        else if (req.method === 'POST' && req.headers.origin === origin) {
+          const chunks: Buffer[] = [];
+          let size = 0;
+          for await (const chunk of req) {
+            size += chunk.length;
+            if (size > 512000) throw new Error('Lexique trop volumineux.');
+            chunks.push(chunk);
+          }
+          json(await editLexicon(target.path, campaign, url.searchParams.get('id') ?? '',
+            JSON.parse(Buffer.concat(chunks).toString('utf8')), url.pathname === '/lexicon-data'));
+        } else res.writeHead(404).end();
+      } else if (['/review-data', '/review-markers', '/review-audio', '/review-save', '/review-lexicon', '/review-character', '/review-annotations', '/review-retranscribe'].includes(url.pathname)) {
         const campaign = url.searchParams.get('campaign') ?? '';
         const id = url.searchParams.get('id') ?? '';
         const reviewProfile = profiles.get(campaign);
         if (!reviewProfile) throw new Error('Campagne indisponible');
         if (req.method === 'GET' && url.pathname === '/review-data') json(reviewDialogue(campaign, id));
+        else if (req.method === 'GET' && url.pathname === '/review-markers') json(await readSessionMarkers(campaign, id));
         else if (req.method === 'GET' && url.pathname === '/review-audio') {
-          const clip = await audioExcerpt(campaign, id, Number(url.searchParams.get('index') ?? NaN));
+          const clip = await audioExcerpt(campaign, id, Number(url.searchParams.get('index') ?? NaN),
+            url.searchParams.get('context') === '1');
           res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': clip.length }).end(clip);
-        } else if (req.method === 'POST' && ['/review-save', '/review-lexicon', '/review-character', '/review-annotations'].includes(url.pathname) && req.headers.origin === origin) {
+        } else if (req.method === 'POST' && ['/review-save', '/review-lexicon', '/review-character', '/review-annotations', '/review-retranscribe'].includes(url.pathname) && req.headers.origin === origin) {
           const chunks: Buffer[] = [];
           let size = 0;
           for await (const chunk of req) {
@@ -277,6 +298,12 @@ export async function dashboard(open = true) {
           }
           const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           if (url.pathname === '/review-lexicon') json(addCampaignTerm(reviewProfile.path, campaign, input));
+          else if (url.pathname === '/review-retranscribe') {
+            if (busy || job || session || reportJob?.running) throw new Error('Une session ou un traitement est en cours.');
+            job = { id, progress: 'Whisper · Retranscription d’une réplique' };
+            try { json(await proposeExcerpt(reviewProfile.path, campaign, id, input)); }
+            finally { job = undefined; }
+          }
           else {
             const result = url.pathname === '/review-character' ? saveCharacter(campaign, id, input)
               : url.pathname === '/review-annotations' ? saveAnnotations(campaign, id, input) : saveCorrection(campaign, id, input);
@@ -331,6 +358,12 @@ export async function dashboard(open = true) {
             message = 'Hors du vocal';
           } else if (!profile || campaign !== selected) {
             throw new Error('Vérifie la campagne sélectionnée');
+          } else if (command === 'select-whisper') {
+            if (session?.snapshot().phase === 'Traitement local') throw new Error('Une transcription est en cours.');
+            const file = saveWhisperModel(profile.path, campaign, url.searchParams.get('model') ?? '');
+            const target = campaignProfile(file);
+            if (!target) throw new Error('Profil indisponible.');
+            profiles.set(campaign, target);
           } else if (command === 'select-bot') {
             if (session) throw new Error('Quitte le salon avant de changer de bot.');
             const bot = url.searchParams.get('bot');

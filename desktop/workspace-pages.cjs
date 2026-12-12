@@ -1,7 +1,7 @@
 const { BrowserWindow, session, shell } = require('electron');
 
 const setupPath = '/campaign-setup';
-const routes = new Set(['/review', '/transcript-view', '/reports', '/memory', setupPath]);
+const routes = new Set(['/review', '/transcript-view', '/reports', '/memory', '/lexicon', setupPath]);
 const partition = 'workspace-pages';
 
 function workspacePages(origin, focusDashboard, branding) {

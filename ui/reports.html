@@ -20,7 +20,7 @@ textarea{min-height:220px}
 <div id="documents" hidden>
 <article class="panel"><h2><label for="facts">Compte-rendu factuel</label></h2>
 <textarea id="facts"></textarea><div class="bar"><button id="factsSave">Enregistrer</button><button id="factsApprove" class="primary">Valider le compte-rendu</button><small id="factsStatus"></small></div>
-<details><summary>Repères des répliques citées</summary><div id="sources" class="sources"></div></details></article>
+<details><summary>Sources par fait</summary><ul id="sources"></ul></details></article>
 <article class="panel"><h2><label for="story">Chronique</label></h2>
 <textarea id="story"></textarea><div class="bar"><button id="storySave">Enregistrer</button><button id="storyApprove" class="primary">Valider la chronique</button><small id="storyStatus"></small></div></article>
 </div>
@@ -83,14 +83,29 @@ function install(next, force=false){
   data=next;
   if((changed||force)&&data.report){
     for(const kind of kinds)el(kind).value=data.report.docs[kind].text;
-    const cited=new Set([...data.report.docs.facts.text.matchAll(/\[répliques ([\d, ]+)\]/g)].flatMap(m=>m[1].split(',').map(Number)));
-    el('sources').replaceChildren(...data.report.sources.filter(s=>cited.has(s.id)).map(s=>{
-      const params=new URLSearchParams(query), link=document.createElement('a');
-      params.set('index',s.id-1);
-      link.href='/review?'+params;
-      link.textContent='#'+s.id+' · '+new Date(s.startMs).toISOString().slice(11,19);
-      return link;
-    }));
+    const sources=new Map(data.report.sources.map(source=>[source.id,source]));
+    const facts=data.report.docs.facts.text.split('\n').flatMap(line=>{
+      const cited=[...line.matchAll(/\[répliques ([\d, ]+)\]/g)].flatMap(m=>m[1].split(',').map(Number));
+      if(!cited.length)return [];
+      const row=document.createElement('li'), links=document.createElement('div');
+      links.className='sources';
+      row.textContent=line.replace(/^[-*]\s+/,'').replaceAll('**','').replace(/\[répliques [\d, ]+\]/g,'').trim();
+      for(const id of new Set(cited)){
+        const source=sources.get(id);
+        if(!source)continue;
+        const params=new URLSearchParams(query), link=document.createElement('a'), audio=document.createElement('a');
+        params.set('index',id-1);
+        link.href='/review?'+params;
+        link.textContent='#'+id+' · '+new Date(source.startMs).toISOString().slice(11,19);
+        params.set('listen','1');
+        audio.href='/review?'+params;
+        audio.textContent='Écouter #'+id;
+        links.append(link,audio);
+      }
+      row.append(links);
+      return row;
+    });
+    el('sources').replaceChildren(...facts);
   }
   render();
 }

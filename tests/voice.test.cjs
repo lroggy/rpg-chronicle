@@ -509,12 +509,37 @@ test('Ambiance demande une capture sans écoute locale et libère l’onglet à 
   expect(released).toBe(3);
 });
 
+test('Ambiance réordonne les pistes et dossiers, y compris vers la racine, sans créer de cycle', () => {
+  const assert = require('node:assert/strict');
+  const { runInNewContext } = require('node:vm');
+  const script = readFileSync(join(__dirname, '../ui/ambiance-desktop.js'), 'utf8');
+  const planMove = runInNewContext(script.slice(script.indexOf('function musicChildren'), script.indexOf('function installMusicLibrary')) + 'musicMovePlan');
+  const lead = { label: 'Vent', durationSeconds: 3780 };
+  const sub = { label: 'Pont', children: [lead] };
+  const town = { label: 'Ville', children: [sub, { label: 'Pluie' }] };
+  const dunes = { label: 'Dunes', children: [] };
+  const forest = { label: 'Forêt', children: [] };
+  const nodes = [town, dunes, forest];
+  assert.equal(planMove(nodes, [0], [0, 0], 'inside'), null);
+  assert.equal(planMove(nodes, [1], [0], 'after'), null);
+  planMove(nodes, [0, 0, 0], [2], 'inside')();
+  assert.deepEqual(forest.children, [lead]);
+  assert.deepEqual(sub.children, []);
+  planMove(nodes, [0], [2], 'after')();
+  assert.deepEqual(nodes, [dunes, forest, town]);
+  planMove(nodes, [2, 0], null, 'inside')();
+  assert.deepEqual(nodes, [dunes, forest, town, sub]);
+  assert.deepEqual(town.children.map(node => node.label), ['Pluie']);
+  planMove(nodes, [1, 0], [2], 'after')();
+  assert.equal(nodes[3], lead);
+});
+
 test('le navigateur suit les dimensions du bloc Ambiance et se masque au repli', () => {
   const { runInNewContext } = require('node:vm');
   const script = readFileSync(join(__dirname, '../ui/ambiance-desktop.js'), 'utf8');
   const elements = new Map(), frames = [], positions = [];
   const el = (id) => {
-    if (!elements.has(id)) elements.set(id, { dataset: {}, elements: [], replaceChildren() {}, querySelectorAll: () => [] });
+    if (!elements.has(id)) elements.set(id, { value: '', dataset: {}, elements: [], append() {}, replaceChildren() {}, querySelectorAll: () => [] });
     return elements.get(id);
   };
   const panel = el('ambiance');
@@ -527,7 +552,7 @@ test('le navigateur suit les dimensions du bloc Ambiance et se masque au repli',
     window: {
       ambianceDesktop: { onAddress() {}, position: (bounds) => positions.push(bounds) },
       localStorage: { getItem: () => null },
-      requestAnimationFrame: (cb) => frames.push(cb), addEventListener() {},
+      requestAnimationFrame: (cb) => frames.push(cb), addEventListener() {}, clearTimeout() {},
     },
   });
   frames.shift()();
@@ -584,8 +609,9 @@ test('Ambiance enregistre l’arborescence de la campagne active et protège les
     try {
       const read = campaign => fetch(origin + '/ambiance/library?campaign=' + encodeURIComponent(campaign));
       const select = campaign => fetch(origin + '/action?command=select&campaign=' + campaign,{method:'POST',headers:{origin}});
-      const save = (campaign, data, requestOrigin = origin) => fetch(origin + '/ambiance/library?campaign=' + campaign,
-        {method:'PUT',headers:{origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify(data)});
+      const save = (campaign, data, requestOrigin = origin, method = 'PUT') =>
+        fetch(origin + '/ambiance/library?campaign=' + campaign,
+          {method,headers:{origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify(data)});
       assert.equal((await read('crepuscule')).status,409);
       assert.equal((await select('crepuscule')).status,200);
       const library = await (await read('crepuscule')).json();
@@ -603,6 +629,19 @@ test('Ambiance enregistre l’arborescence de la campagne active et protège les
       assert.deepEqual(JSON.parse(readFileSync('local/campaigns/crepuscule/musiques.json','utf8')),changed.nodes[0]);
       assert.equal((await save('crepuscule',changed)).status,409);
       assert.deepEqual(await (await read('crepuscule')).json(),{nodes:changed.nodes,revision:result.revision});
+      const track = changed.nodes[0].children[0].children[0];
+      const remember = (durationSeconds, revision = result.revision, campaign = 'crepuscule', header = origin) =>
+        save(campaign,{url:track.url,durationSeconds,revision},header,'PATCH');
+      assert.equal((await remember(3630,result.revision,'aube')).status,409);
+      assert.equal((await remember(3630,result.revision,'crepuscule','http://example.test')).status,404);
+      assert.equal((await remember(-1)).status,409);
+      const learned = await remember(3630);
+      assert.equal(learned.status,200);
+      const learnedRevision = (await learned.json()).revision;
+      assert.equal((await remember(12)).status,409);
+      assert.deepEqual(await (await remember(12,learnedRevision)).json(),{revision:learnedRevision});
+      track.durationSeconds = 3630;
+      assert.deepEqual(await (await read('crepuscule')).json(),{nodes:changed.nodes,revision:learnedRevision});
       assert.equal((await read('aube')).status,409);
       assert.equal((await select('aube')).status,200);
       assert.deepEqual(await (await read('aube')).json(),{nodes:null,revision:null});
@@ -872,7 +911,7 @@ test('bilan local : pauses, temps des paquets, piste exclue, transcript et clois
     mkdirSync(dir,{recursive:true});
     const events=[{type:'session',utc:'2026-01-01T10:00:00Z',ms:0},
       {type:'participants',ids:[a,b],ms:1},{type:'sélection-piste',id:b,incluse:false,ms:2},
-      {type:'locuteur',id:a,nom:'Aurore',ms:3},{type:'enregistrement',ms:100},
+      {type:'locuteur',id:a,nom:'Aurore',ms:3},{type:'enregistrement',ms:100},{type:'repère',label:'Début du combat',ms:350},
       {type:'pause',reason:'Connexion vocale interrompue',ms:400},
       {type:'enregistrement',ms:800},{type:'pause',reason:'fin demandée',ms:1200},
       {type:'pause',reason:'arrêt',ms:9000}];
@@ -886,6 +925,7 @@ test('bilan local : pauses, temps des paquets, piste exclue, transcript et clois
     assert.equal(listed.durationEstimated,false);
     const s=await sessionSummary('essai',id);
     assert.equal(s.recorded,700);assert.equal(s.end,1200);assert.equal(s.pauses.length,1);
+    assert.deepEqual(s.markers,[{ms:350,label:'Début du combat'}]);
     assert.deepEqual(s.tracks[0],{name:'Aurore',excluded:false,first:150,last:950,truncated:true});
     assert.equal(s.tracks[1].excluded,true);assert.equal(s.tracks[1].first,null);
     assert.equal(s.hasTranscript,true); assert.equal(await transcript('essai',id),'Bonjour');
@@ -972,6 +1012,7 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
     assert.equal(clip.length,44+800*96);
     assert.equal(clip[44],11);
     assert.equal((await audioExcerpt('essai',id,1))[44],12);
+    assert.equal((await audioExcerpt('essai',id,0,true)).length,96044);
     const [first]=review('essai',id);
     assert.equal(first.speaker,'Joueur A');
     const change={index:0,key:first.key,previous:first.text,text:'Aurore a fermé la porte.'};
@@ -1005,6 +1046,13 @@ test('la relecture isole les corrections et la chronique reçoit le texte corrig
       const mark=(indexes,fields)=>fetch(origin+'/review-annotations'+query,{
         method:'POST',headers:{origin},body:JSON.stringify({items:indexes.map(i=>({index:i,key:items[i].key})),...fields})
       });
+      assert.equal((await mark([2],{checked:true})).status,200);
+      assert.equal(review('essai',id)[2].checked,true);
+      assert.equal((await mark([2],{checked:false})).status,200);
+      assert.equal(review('essai',id)[2].checked,false);
+      const wrongVersion=await fetch(origin+'/review-retranscribe'+query,{method:'POST',headers:{origin},
+        body:JSON.stringify({index:0,key:'obsolète',hint:''})});
+      assert.equal(wrongVersion.status,409);
       assert.equal(items[2].disposition,'excluded');
       assert.equal((await mark([1,2],{disposition:'included'})).status,200);
       assert.equal(review('essai',id)[2].disposition,'included');
@@ -1194,7 +1242,7 @@ test('la régie distingue les modèles Ollama chargés des instances indisponibl
   run(['--input-type=module','-e', `
     import assert from 'node:assert/strict';
     import {createServer} from 'node:http';
-    import {mkdirSync,writeFileSync} from 'node:fs';
+    import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
     import {dashboard} from './dist/voice/dashboard.js';
     import {parseNvidiaStatus} from './dist/voice/runtime-status.js';
     process.chdir(process.argv[1]);
@@ -1211,7 +1259,12 @@ test('la régie distingue les modèles Ollama chargés des instances indisponibl
     for (const [campaign,service] of [['generique',ollama],['aurore',unavailable]]) {
       mkdirSync('local/campaigns/'+campaign,{recursive:true});
       writeFileSync('local/campaigns/'+campaign+'/voice.json',JSON.stringify({campaign,applicationId:'123',tokenEnv:'TEST',
-       chronicle:{model:'qwen-local',port:service.address().port},transcription:{model:'faster-whisper-medium',device:'cpu'}}));
+       chronicle:{model:'qwen-local',port:service.address().port},transcription:{language:'fr',device:'cpu'}}));
+    }
+    for (const model of ['faster-whisper-small','faster-whisper-medium','incomplet']) {
+      mkdirSync('models/'+model,{recursive:true});
+      writeFileSync('models/'+model+'/tokenizer.json','{}');
+      if(model!=='incomplet')writeFileSync('models/'+model+'/model.bin','fixture');
     }
     const {origin,server}=await dashboard(false);
     try {
@@ -1220,8 +1273,21 @@ test('la régie distingue les modèles Ollama chargés des instances indisponibl
       assert.equal(state.ollama.find(service=>service.port===unavailable.address().port).available,false);
       assert.equal((await fetch(origin+'/action?command=select&campaign=aurore',{method:'POST',headers:{origin}})).status,200);
       const configured=await(await fetch(origin+'/state')).json();
-      assert.deepEqual(configured.models.whisper,{model:'faster-whisper-medium',device:'cpu'});
+      assert.deepEqual(configured.models.whisper,{model:'faster-whisper-medium',device:'cpu',
+        installed:['faster-whisper-medium','faster-whisper-small']});
       assert.equal(configured.models.ollama.port,unavailable.address().port);
+      const choose=(campaign,model,from=origin)=>fetch(origin+'/action?'+new URLSearchParams({
+        command:'select-whisper',campaign,model
+      }),{method:'POST',headers:{origin:from}});
+      assert.equal((await choose('generique','faster-whisper-small')).status,409);
+      assert.equal((await choose('aurore','incomplet')).status,409);
+      assert.equal((await choose('aurore','faster-whisper-small','http://outside.test')).status,404);
+      assert.equal((await choose('aurore','faster-whisper-small')).status,200);
+      assert.equal((await(await fetch(origin+'/state')).json()).models.whisper.model,'faster-whisper-small');
+      assert.deepEqual(JSON.parse(readFileSync('local/campaigns/aurore/voice.json','utf8')).transcription,
+        {language:'fr',device:'cpu',model:'faster-whisper-small'});
+      assert.equal((await fetch(origin+'/action?command=select&campaign=generique',{method:'POST',headers:{origin}})).status,200);
+      assert.equal((await(await fetch(origin+'/state')).json()).models.whisper.model,'faster-whisper-medium');
     } finally {for(const service of [server,ollama,unavailable]){service.close();service.closeAllConnections()}}
   `,directory()]);
 });

@@ -287,6 +287,7 @@ export async function record(path: string, selected?: string, onClose?: (message
           const active = session.activeRecently(id);
           return { id, included: !session.excluded.has(id), name: guild.voiceStates.cache.get(id)?.member?.displayName ?? 'Participant',
             bytes: track?.bytes ?? 0, activityMs: level?.activityMs ?? 0, active, characterProfile: campaignRoster.get(id),
+            lastPacketAgoMs: track ? Math.max(0, Math.round(performance.now() - track.last)) : null,
             aboveThreshold: active && level?.revision === session.revision && performance.now() - level.at < 1000 };
         }),
       }),
@@ -298,6 +299,7 @@ export async function record(path: string, selected?: string, onClose?: (message
           return;
         }
         if (stopPending) throw new Error('Session déjà terminée');
+        if (command === 'mark') { session.mark(participant ?? ''); return; }
         roster();
         if (command === 'include' || command === 'exclude') {
           if (!participant) throw new Error('Choisis un participant');

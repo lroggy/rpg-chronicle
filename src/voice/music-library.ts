@@ -3,17 +3,23 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSyn
 import { join, resolve } from 'node:path';
 import { audioSource } from '../../desktop/audio-source.cjs';
 
-type MusicNode = { label: string; children: MusicNode[] } | { label: string; url: string };
+type MusicNode = { label: string; children: MusicNode[] } | { label: string; url: string; durationSeconds?: number };
+
+function isDuration(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
 
 function parseNode(input: unknown): MusicNode {
   if (!input || typeof input !== 'object') throw new Error('Entrée musicale invalide.');
-  const { label, children, url } = input as Record<string, unknown>;
+  const { label, children, url, durationSeconds } = input as Record<string, unknown>;
   if (typeof label !== 'string' || !label.trim()) throw new Error('Le champ label est obligatoire.');
   if (Array.isArray(children) && url === undefined) return { label: label.trim(), children: children.map(parseNode) };
   if (typeof url === 'string' && children === undefined) {
     const address = audioSource(url);
     if (address) {
-      return { label: label.trim(), url: address.href };
+      if (durationSeconds === undefined) return { label: label.trim(), url: address.href };
+      if (!isDuration(durationSeconds)) throw new Error('Durée musicale invalide.');
+      return { label: label.trim(), url: address.href, durationSeconds };
     }
   }
   throw new Error('Chaque entrée doit contenir un dossier children ou une URL web en HTTPS.');
@@ -80,4 +86,25 @@ export function saveMusicLibrary(directory: string, input: unknown) {
     renameSync(temporary, current.path);
   } finally { rmSync(temporary, { force: true }); }
   return { revision: hash(source) };
+}
+
+export function rememberMusicDuration(directory: string, input: unknown) {
+  if (!input || typeof input !== 'object') throw new Error('Durée musicale invalide.');
+  const { url, durationSeconds, revision } = input as Record<string, unknown>;
+  const address = audioSource(url);
+  if (!address || !isDuration(durationSeconds)) throw new Error('Durée musicale invalide.');
+  const current = readMusicLibrary(directory);
+  if (!current.nodes || current.revision !== revision) throw new Error('La bibliothèque musicale a changé.');
+  let changed = false;
+  const visit = (nodes: MusicNode[]) => {
+    for (const node of nodes) {
+      if ('children' in node) visit(node.children);
+      else if (node.url === address.href && node.durationSeconds === undefined) {
+        node.durationSeconds = durationSeconds;
+        changed = true;
+      }
+    }
+  };
+  visit(current.nodes);
+  return changed ? saveMusicLibrary(directory, current) : { revision: current.revision };
 }

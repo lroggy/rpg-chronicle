@@ -1,5 +1,18 @@
 # Validation de la transcription après le 7 décembre 2026
 
+## Validation ciblée sur Knight
+
+La séance auditée utilisait Faster-Whisper 1.2.1, CTranslate2 4.9.1, Small en CUDA float16, le français, les horodatages par mot, le faisceau de 5 et les températures de secours. Le conditionnement sur le texte précédent était désactivé. Le VAD utilisait un seuil de 0,50, 0 ms de parole minimale, 700 ms de silence et une marge de 400 ms. Le journal ne contient aucun indice lexical injecté. Les confusions les plus fréquentes examinées étaient déjà présentes dans le premier décodage. La sortie comptait 807 segments bruts, 5 reprises et une reprise retenue.
+
+Sept extraits problématiques ont été repris sur les pistes individuelles (environ 84 s au total). Chaque extrait avait une forme canonique attendue d’après l’audit. Le tableau compte les extraits où cette forme apparaît, avec les mêmes extraits et réglages de décodage. Les extraits ont été sélectionnés pour leurs erreurs connues. Ce comptage mesure la récupération de ces graphies et ne constitue pas un score global de fidélité du dialogue.
+
+| Modèle | Sans indice | Cinq indices ciblés |
+|---|---:|---:|
+| Small | 0/7 | 5/7 |
+| Medium | 1/7 | 4/7 |
+
+Un second essai sur 30 extraits (4 min 45 s d’audio) a donné 17 à 18 formes attendues pour Medium contre 12 pour Small avec les mêmes cinq indices. Medium est devenu le modèle par défaut. Le VAD est resté identique. Les indices communs du système et ceux de la séance sont configurés séparément. La passe orthographique appliquée en simulation à l’ancienne sortie propose 21 changements ciblés sur 640 segments. Les pistes, horodatages, interventions et annotations existantes restent disponibles pour une comparaison à l’écoute. Les homophones ambigus et les passages narratifs incertains demandent une validation humaine. Aucun WER n’a été calculé sans référence annotée à l’écoute.
+
 ## Constats
 
 Avant le changement, Faster-Whisper 1.2.1 utilisait déjà le français, la tâche `transcribe`, les horodatages par mot, le VAD Silero et `condition_on_previous_text=False`. Seule la durée du silence du VAD était modifiée, à 700 ms. Le seuil de parole restait à 0,50, la durée de parole minimale à 0 ms et la marge à 400 ms. Le faisceau de 5, les températures de secours et les seuils de silence, log-probabilité et compression étaient hérités de Faster-Whisper.

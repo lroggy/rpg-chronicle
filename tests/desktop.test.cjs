@@ -6,6 +6,39 @@ const { createContext, runInContext, runInNewContext } = require('node:vm');
 const { expect, test } = require('@jest/globals');
 const { applyMediaVolume, fadeDuration } = require('../desktop/media-volume.cjs');
 const { audioSource, isPublicWebHost } = require('../desktop/audio-source.cjs');
+const { readMediaDuration } = require('../desktop/media-duration.cjs');
+
+test('Ambiance apprend la durée de la vidéo sélectionnée sans retenir celle d’une publicité', async () => {
+  const entry = 'https://youtu.be/aaaaaaaaaaa';
+  let href = 'https://www.youtube.com/watch?v=aaaaaaaaaaa';
+  let metadata = { content: 'PT1H2M18S' };
+  let ad = true;
+  const player = {
+    classList: { contains: name => ad && name === 'ad-showing' },
+    querySelector: () => ({ duration: 3634.8 }),
+  };
+  const document = {
+    querySelector: selector => selector === 'link[rel="canonical"]' ? { href } : metadata,
+    getElementById: () => player,
+    querySelectorAll: () => [{ duration: Infinity }],
+  };
+  const contents = {
+    getURL: () => href, isDestroyed: () => false, isLoadingMainFrame: () => false,
+    executeJavaScriptInIsolatedWorld: async (_world, [{ code }]) =>
+      runInNewContext(code, { URL, location: { href }, document }),
+  };
+  expect(await readMediaDuration(contents, entry)).toBe(3738);
+  metadata = null;
+  expect(await readMediaDuration(contents, entry)).toBeNull();
+  ad = false;
+  expect(await readMediaDuration(contents, entry)).toBe(3635);
+  href = 'https://www.youtube.com/watch?v=bbbbbbbbbbb';
+  expect(await readMediaDuration(contents, entry)).toBeNull();
+  href = 'https://suno.com/song/fixture';
+  expect(await readMediaDuration(contents, href)).toBeNull();
+  document.querySelectorAll = () => [{ duration: 186.2 }];
+  expect(await readMediaDuration(contents, href)).toBe(186);
+});
 
 test('Ambiance accepte les lecteurs et fichiers HTTPS sans ouvrir les adresses locales', () => {
   for (const address of [
@@ -25,10 +58,12 @@ test('Ambiance accepte les lecteurs et fichiers HTTPS sans ouvrir les adresses l
   expect(isPublicWebHost('cdn.suno.ai')).toBe(true);
 });
 
-test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau morceau', async () => {
+test('Ambiance préserve le volume du lecteur avant le fondu et reprend au réglage de la nouvelle piste', async () => {
   class HTMLMediaElement { volume = 1; paused = true; readyState = 4; }
   const first = new HTMLMediaElement();
   const next = new HTMLMediaElement();
+  first.volume = 0.5;
+  next.volume = 0.25;
   const listeners = new Map();
   const address = 'https://suno.com/song/fixture';
   const timers = [];
@@ -54,9 +89,36 @@ test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau mor
       return runInContext(scripts[0].code, renderer);
     },
   };
-  applyMediaVolume(contents, 35);
-  expect(first.volume).toBe(0.35);
-  applyMediaVolume(contents, 0);
+  const gain = percent => 10 ** (-36 * (100 - percent) / 99 / 20);
+  await applyMediaVolume(contents, 100);
+  expect(first.volume).toBe(0.5);
+  first.paused = false;
+  const initialFade = applyMediaVolume(contents, 100, 'out');
+  expect(first.volume).toBe(0.5);
+  advance(fadeDuration / 2);
+  expect(first.volume).toBeCloseTo(0.25);
+  advance(fadeDuration / 2);
+  await initialFade;
+  await applyMediaVolume(contents, 100, 'restore');
+  expect(first.volume).toBe(0.5);
+
+  await applyMediaVolume(contents, 1);
+  const quiet = first.volume;
+  await applyMediaVolume(contents, 2);
+  const quietStep = first.volume / quiet;
+  await applyMediaVolume(contents, 99);
+  const loud = first.volume;
+  await applyMediaVolume(contents, 100);
+  expect(first.volume / loud).toBeCloseTo(quietStep, 10);
+  expect(first.volume).toBe(0.5);
+
+  await applyMediaVolume(contents, 35);
+  expect(first.volume).toBeCloseTo(0.5 * gain(35));
+  first.volume = 0.8;
+  listeners.get('volumechange')({ target: first });
+  listeners.get('volumechange')({ target: first });
+  expect(first.volume).toBeCloseTo(0.8 * gain(35));
+  await applyMediaVolume(contents, 0);
   expect(first.volume).toBe(0);
   listeners.get('play')({ target: next });
   expect(next.volume).toBe(0);
@@ -64,36 +126,35 @@ test('Ambiance baisse puis remonte le volume et attend la lecture du nouveau mor
   expect(first.volume).toBe(0);
 
   await applyMediaVolume(contents, 80);
-  first.paused = false;
   const fadeOut = applyMediaVolume(contents, 80, 'out');
   advance(fadeDuration / 2);
-  expect(first.volume).toBeCloseTo(0.4);
+  expect(first.volume).toBeCloseTo(0.8 * gain(80) / 2);
   await applyMediaVolume(contents, 60);
-  expect(first.volume).toBeCloseTo(0.3);
+  expect(first.volume).toBeCloseTo(0.8 * gain(60) / 2);
   advance(fadeDuration / 2);
   await fadeOut;
   expect(first.volume).toBe(0);
 
   current = next;
-  await applyMediaVolume(contents, 60, 'in');
+  await applyMediaVolume(contents, 60, 'in', 1200);
   advance(1000);
   expect(next.volume).toBe(0);
   next.paused = false;
   listeners.get('playing')({ target: next });
-  advance(fadeDuration / 2);
-  expect(next.volume).toBeCloseTo(0.3);
-  advance(fadeDuration / 2);
-  expect(next.volume).toBeCloseTo(0.6);
+  advance(600);
+  expect(next.volume).toBeCloseTo(0.25 * gain(60) / 2);
+  advance(600);
+  expect(next.volume).toBeCloseTo(0.25 * gain(60));
   await applyMediaVolume({ ...contents, getURL: () => address + '&stale=1' }, 60, 'out');
-  expect(next.volume).toBeCloseTo(0.6);
+  expect(next.volume).toBeCloseTo(0.25 * gain(60));
   const slowFade = applyMediaVolume(contents, 60, 'out', 1200);
   advance(600);
-  expect(next.volume).toBeCloseTo(0.3);
+  expect(next.volume).toBeCloseTo(0.25 * gain(60) / 2);
   advance(600);
   await slowFade;
   expect(next.volume).toBe(0);
   await applyMediaVolume(contents, 60, 'restore', 0);
-  expect(next.volume).toBeCloseTo(0.6);
+  expect(next.volume).toBeCloseTo(0.25 * gain(60));
 });
 
 test('les pages de séance et leurs liens internes restent dans Electron', () => {

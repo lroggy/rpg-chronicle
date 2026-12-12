@@ -4,12 +4,14 @@
 
 - [x] Conserver les sorties brutes et les scores Whisper, limiter les indices et réécouter les passages suspects.
 - [x] Comparer les réglages de Forbidden Lands sur huit extraits, dont deux lectures. [Mesures et protocole](docs/TRANSCRIPTION_QUALITY.md)
+- [x] Comparer les indices Whisper sur des extraits de Knight et journaliser les corrections orthographiques ciblées. [Mesures Knight](docs/TRANSCRIPTION_QUALITY.md#validation-ciblée-sur-knight)
 - [ ] Valider le nouveau pipeline sur une séance entière.
 
 ## Diffusion d’ambiance
 
 - [x] Accepter les sources web HTTPS et régler la durée du fondu entre les morceaux.
 - [x] Ajouter une réserve de 1,5 s, le fondu en cas d’épuisement et des diagnostics visibles dans la régie.
+- [x] Réorganiser la bibliothèque depuis chaque ligne, filtrer les pistes et les dossiers, mémoriser les durées disponibles.
 - [ ] Écouter une diffusion Discord en conditions réelles avec le nouveau tampon.
 
 | Jalon | État | Critères d'acceptation |
@@ -58,3 +60,13 @@ La régie permet de rechercher des mots-clés dans les comptes-rendus factuels v
 ## À étudier
 
 - [ ] Ajouter d’autres systèmes de dés par campagne et étudier le déclenchement vocal des lancers.
+
+## Capture et relecture
+
+- [x] File « À vérifier » avec motif, écoute et validation conservée.
+- [x] Repères de séance horodatés, accessibles depuis le bilan et la relecture.
+- [x] Retranscription ciblée avec indice facultatif et comparaison avant validation.
+- [x] Éditeur de lexique par campagne avec aperçu des indices et essai des corrections.
+- [x] Contrôle des pistes avec état de réception, exclusion et dernier paquet reçu.
+- [x] Liens par fait vers les répliques et les extraits qui le justifient.
+- [ ] Valider les repères et le contrôle des pistes pendant une prise Discord réelle.
