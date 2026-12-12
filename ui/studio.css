@@ -53,3 +53,14 @@ button:not(:disabled):hover, .button-link:hover { border-color: var(--action); b
 :is(a, button, select, input, textarea, summary):focus-visible { outline: 2px solid var(--action); outline-offset: 3px }
 [role=alert], #stale { color: var(--alarm) }
 :is([role=alert], [role=status]):empty { display: none }
+
+.field-heading { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px }
+.field-heading label { margin: 0 }
+.field-help { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: .85rem }
+.field-tooltip {
+  display: none; position: absolute; inset-block-start: 100%; inset-inline: 0; z-index: 2;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--field);
+  box-shadow: 0 4px 12px #0004; font-size: .86rem;
+}
+.field-help:not([data-dismissed]):is(:hover,:focus) + .field-tooltip,
+.field-help:not([data-dismissed]) + .field-tooltip:hover { display: block }

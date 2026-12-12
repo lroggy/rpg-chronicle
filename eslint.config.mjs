@@ -6,7 +6,7 @@ export default defineConfig([
   { ignores: ['dist/**', 'coverage/**', '.yarn/**', '.venv/**', 'models/**', 'local/**', 'data/**', 'private/**'] },
   js.configs.recommended,
   {
-    files: ['ui/ambiance-broadcast.js', 'ui/ambiance-desktop.js'],
+    files: ['ui/ambiance-broadcast.js', 'ui/ambiance-desktop.js', 'ui/field-help.js'],
     languageOptions: { globals: {
       AbortController: 'readonly', AbortSignal: 'readonly', AudioContext: 'readonly', AudioWorkletNode: 'readonly',
       document: 'readonly', encodeURIComponent: 'readonly', fetch: 'readonly', MediaStream: 'readonly',

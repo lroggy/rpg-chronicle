@@ -49,7 +49,11 @@ function workspacePages(origin, focusDashboard, branding) {
       event.preventDefault();
       if (event.isMainFrame && localUrl(target) && target.pathname === '/') {
         if (setup) page.close();
-        focusDashboard();
+        const creation = mode === 'nilo' ? setupWindows.get('create') : undefined;
+        if (creation && !creation.isDestroyed()) {
+          if (creation.isMinimized()) creation.restore();
+          creation.focus();
+        } else focusDashboard();
       }
     });
     contents.on('will-redirect', event => {

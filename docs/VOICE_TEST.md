@@ -58,6 +58,10 @@ Le curseur **Volume d’ambiance** atténue le volume réglé dans le lecteur de
 
 Quand tu ouvres un autre morceau depuis les favoris ou la barre d’adresse d’Ambiance, le curseur **Intensité du fondu** règle la durée de la baisse et de la remontée. À 0 % le fondu est désactivé. À 50 %, chaque phase dure 2 s, et à 100 %, elle dure 4 s. La première piste descend depuis le niveau auquel elle joue. La suivante remonte depuis le silence jusqu’à son propre niveau, atténué par le volume d’ambiance. La régie mémorise l’intensité choisie.
 
+Pendant une diffusion Discord, la régie attend que le flux capturé atteigne le silence avant de naviguer depuis les favoris ou la barre d’adresse. La remontée commence au premier signal de la nouvelle page après chargement. À 0 %, il reste une rampe de 20 ms par phase sur Discord pour éviter une coupure sur un échantillon non nul.
+
+Le diagnostic **Crête PCM sur 3 s** mesure le signal juste avant Opus. Il affiche aussi le maximum de la diffusion, le nombre de trames à −1 dBFS ou plus et le nombre d’échantillons à pleine échelle. La dernière trame proche de la pleine échelle est horodatée. Le journal de séance reçoit ces valeurs en fin de diffusion.
+
 ## Écouter et valider
 
 Le terminal affiche le dossier de session. Après la prise, exporter en remplaçant le chemin ci-dessous par celui affiché.

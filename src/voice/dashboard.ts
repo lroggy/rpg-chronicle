@@ -9,7 +9,7 @@ import { audioExcerpt, proposeExcerpt, saveAnnotations, saveCharacter, saveCorre
 import { correctedTranscriptFile, reviewDialogue, writeCorrectedTranscript } from './dialogue.js';
 import { addCampaignTerm, editLexicon, readLexiconEditor } from './lexicon.js';
 import { chronicleOptions, discordToken, genericProfilePath, readVoiceConfig } from './config.js';
-import { saveCampaignSetup } from './setup.js';
+import { CampaignSetupError, saveCampaignSetup, setupVoiceChannels } from './setup.js';
 import { saveParticipant } from './participants.js';
 import { chronicle } from './chronicle.js';
 import { notionDestination, publicationStatus, publishNotion } from './notion.js';
@@ -71,7 +71,7 @@ export async function dashboard(open = true) {
     ['/memory', 'memory.html'], ['/campaign-setup', 'campaign-setup.html'], ['/lexicon', 'lexicon.html'],
   ].map(([route, name]) => [route, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const studio = readFileSync(new URL('../../ui/studio.css', import.meta.url));
-  const ambianceScripts = new Map(['ambiance-worklet.js', 'ambiance-desktop.js', 'ambiance-broadcast.js'].map(name =>
+  const studioScripts = new Map(['ambiance-worklet.js', 'ambiance-desktop.js', 'ambiance-broadcast.js', 'field-help.js'].map(name =>
     ['/' + name, readFileSync(new URL('../../ui/' + name, import.meta.url))]));
   const publishing = new Set<string>();
   let reportJob: { campaign: string; id: string; progress: string; running: boolean } | undefined;
@@ -107,9 +107,9 @@ export async function dashboard(open = true) {
       res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' }).end(studio);
       return;
     }
-    const ambianceScript = ambianceScripts.get(url.pathname);
-    if (req.method === 'GET' && ambianceScript) {
-      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(ambianceScript);
+    const studioScript = studioScripts.get(url.pathname);
+    if (req.method === 'GET' && studioScript) {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(studioScript);
       return;
     }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -182,10 +182,22 @@ export async function dashboard(open = true) {
       } else if (req.method === 'GET' && url.pathname === '/runtime-status') {
         const ports = [...profiles.values()].map(({ config }) => chronicleOptions(config.chronicle).port);
         json(await machineStatus(ports));
-      } else if (req.method === 'POST' && ['/campaign-setup','/participant'].includes(url.pathname) && req.headers.origin === origin) {
+      } else if (req.method === 'GET' && url.pathname === '/campaign-setup-data') {
+        const nilo = profiles.get('generique');
+        const defaults = profile?.config.guildId ? profile : nilo;
+        const connection = (config: typeof nilo) => ({
+          guildId: config?.config.guildId ?? '', channelId: config?.config.channelId ?? '',
+          operatorId: config?.config.operatorId ?? '',
+        });
+        json({ used: [...profiles.keys()], nilo: {
+          ...connection(nilo), ready: Boolean(nilo && discordToken(nilo.config.tokenEnv)),
+          applicationId: nilo?.config.applicationId,
+        }, defaults: { ...connection(defaults), title: defaults?.title } });
+      } else if (req.method === 'POST' && ['/campaign-setup','/campaign-setup/channels','/participant'].includes(url.pathname) && req.headers.origin === origin) {
         const setup = url.pathname === '/campaign-setup';
-        if (busy || job || (setup && session) || reportJob?.running) throw new Error('Une session ou un traitement est en cours.');
-        busy = true;
+        const lookup = url.pathname === '/campaign-setup/channels';
+        if (busy || job || ((setup || lookup) && session) || reportJob?.running) throw new Error('Une session ou un traitement est en cours.');
+        if (!lookup) busy = true;
         try {
           const chunks: Buffer[] = [];
           let size = 0;
@@ -195,7 +207,10 @@ export async function dashboard(open = true) {
             chunks.push(chunk);
           }
           const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          if (setup) {
+          if (lookup) {
+            json(await setupVoiceChannels(input, profiles.get('generique')?.path ?? genericProfilePath));
+            return;
+          } else if (setup) {
             const { campaign, file } = saveCampaignSetup(input);
             const target = campaignProfile(file);
             if (!target) throw new Error('Profil indisponible.');
@@ -203,6 +218,7 @@ export async function dashboard(open = true) {
             choices.delete(campaign);
             selected = campaign;
             campaignSetupRevision++;
+            message = campaign === 'generique' ? 'Configuration Nilo enregistrée.' : 'Campagne créée · ' + target.title;
           } else {
             const current = session?.snapshot();
             if (!current || input?.campaign !== selected || input.session !== current.id ||
@@ -211,7 +227,7 @@ export async function dashboard(open = true) {
             session?.refreshParticipants();
           }
           json({ ok: true });
-        } finally { busy = false; }
+        } finally { if (!lookup) busy = false; }
       } else if (req.method === 'GET' && url.pathname === '/memory-data') {
         const campaign = url.searchParams.get('campaign') ?? '';
         if (!profiles.has(campaign)) throw new Error('Campagne indisponible');
@@ -401,7 +417,8 @@ export async function dashboard(open = true) {
       } else res.writeHead(404).end();
     } catch (error) {
       res.statusCode = 409;
-      json({ error: error instanceof Error ? error.message : 'Commande impossible' });
+      json({ error: error instanceof Error ? error.message : 'Commande impossible',
+        field: error instanceof CampaignSetupError ? error.field : undefined });
     }
   });
   try {

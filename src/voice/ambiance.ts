@@ -6,7 +6,7 @@ import {
   AudioPlayerStatus, createAudioPlayer, createAudioResource, NoSubscriberBehavior, StreamType, type VoiceConnection,
 } from '@discordjs/voice';
 import OpusScript from 'opusscript';
-import { AmbianceBuffer, ambianceChunkBytes, ambianceFrameSamples, ambianceSampleRate } from './ambiance-buffer.js';
+import { AmbianceBuffer, AmbiancePeaks, ambianceChunkBytes, ambianceFrameSamples, ambianceSampleRate } from './ambiance-buffer.js';
 
 const silenceTimeout = 5000;
 const musicBitrate = 128_000;
@@ -28,20 +28,20 @@ export async function ambianceChunk(request: IncomingMessage): Promise<Buffer | 
 
 export type AmbianceDiagnostics = ReturnType<typeof broadcastStatus>;
 
-function broadcastStatus(buffer: AmbianceBuffer, delay: ReturnType<typeof monitorEventLoopDelay>) {
-  return { ...buffer.status, maxLoopDelayMs: Math.round(delay.max / 1_000_000) };
+function broadcastStatus(buffer: AmbianceBuffer, delay: ReturnType<typeof monitorEventLoopDelay>, peaks: AmbiancePeaks) {
+  return { ...buffer.status, maxLoopDelayMs: Math.round(delay.max / 1_000_000), peaks: peaks.status };
 }
 
 export function ambiance(connection: Pick<VoiceConnection, 'subscribe'>, onChange: () => void,
   onDiagnostics?: (diagnostics: AmbianceDiagnostics) => void) {
   const player = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Stop, maxMissedFrames: 25 } });
-  let live: { id: string; input: Readable; buffer: AmbianceBuffer;
+  let live: { id: string; input: Readable; buffer: AmbianceBuffer; peaks: AmbiancePeaks;
     delay: ReturnType<typeof monitorEventLoopDelay>; timeout: NodeJS.Timeout; started: boolean } | undefined;
   let subscription: ReturnType<VoiceConnection['subscribe']>;
 
   function stop(id?: string) {
     if (!live || (id && live.id !== id)) return;
-    const { input, buffer, delay, timeout } = live;
+    const { input, buffer, delay, timeout, peaks } = live;
     live = undefined;
     clearTimeout(timeout);
     delay.disable();
@@ -50,18 +50,19 @@ export function ambiance(connection: Pick<VoiceConnection, 'subscribe'>, onChang
     subscription?.unsubscribe();
     subscription = undefined;
     onChange();
-    onDiagnostics?.(broadcastStatus(buffer, delay));
+    onDiagnostics?.(broadcastStatus(buffer, delay, peaks));
   }
   player.on('error', () => stop());
   player.on(AudioPlayerStatus.Idle, () => stop());
 
   return {
     get active() { return Boolean(live); },
-    get diagnostics() { return live ? broadcastStatus(live.buffer, live.delay) : null; },
+    get diagnostics() { return live ? broadcastStatus(live.buffer, live.delay, live.peaks) : null; },
     start() {
       if (live) throw new Error('Une diffusion est déjà en cours.');
       const id = randomUUID();
       const buffer = new AmbianceBuffer();
+      const peaks = new AmbiancePeaks();
       const encoder = new OpusScript(ambianceSampleRate, 2, OpusScript.Application.AUDIO);
       try { encoder.encoderCTL(opusSetBitrate, musicBitrate); }
       catch (error) { encoder.delete(); throw error; }
@@ -70,6 +71,7 @@ export function ambiance(connection: Pick<VoiceConnection, 'subscribe'>, onChang
         read() {
           try {
             const pcm = buffer.read();
+            peaks.observe(pcm);
             this.push(pcm ? encoder.encode(pcm, ambianceFrameSamples) : silencePacket);
           } catch (error) { this.destroy(error as Error); }
         },
@@ -77,7 +79,7 @@ export function ambiance(connection: Pick<VoiceConnection, 'subscribe'>, onChang
       });
       const delay = monitorEventLoopDelay({ resolution: 10 });
       delay.enable();
-      live = { id, input, buffer, delay, started: false, timeout: setTimeout(() => stop(id), silenceTimeout).unref() };
+      live = { id, input, buffer, delay, peaks, started: false, timeout: setTimeout(() => stop(id), silenceTimeout).unref() };
       try {
         subscription = connection.subscribe(player);
         if (!subscription) throw new Error('La connexion vocale ne permet pas la diffusion.');

@@ -3,36 +3,110 @@
 <title>Créer une campagne · RPG Chronicle</title>
 <link rel="stylesheet" href="/studio.css">
 <style>
-form{display:grid;gap:14px}
+form{display:grid;gap:18px}
+fieldset{min-width:0;margin:0;padding:10px 0 0;border:0;border-top:1px solid var(--line)}
+legend{padding:0 10px 0 0;font-weight:650}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
-label input,label select{display:block;width:100%;margin-top:4px}
+.fields input,.fields select{display:block;width:100%}
+#tokenNote,#configureNilo{display:block;margin-top:4px}
+.credentials,.channel-picker{margin-top:10px}
+.token-input{display:flex;gap:6px}
+.token-input button{padding-inline:8px}
+[aria-invalid=true]{border-color:var(--alarm)!important}
 @media(max-width:540px){.fields{grid-template-columns:1fr}}
 </style></head>
 <body><main>
 <header><div><small>RPG Chronicle</small><h1 id="setupTitle">Créer une campagne</h1></div></header>
 <form id="campaignSetup" class="panel">
-<div class="fields" id="newCampaignFields">
-<label>Identifiant <input name="campaign" pattern="[a-z][a-z0-9\-]{0,40}" placeholder="ma-campagne" required></label>
-<label>Nom <input name="displayName" maxlength="80" required></label>
-<label>Bot <select name="discordBot" id="setupBot"><option value="nilo">Nilo</option><option value="campaign">Bot dédié</option></select></label>
-</div>
-<div class="fields" id="dedicatedFields" hidden>
-<label>Identifiant d’application <input name="applicationId" inputmode="numeric" pattern="[0-9]{17,20}"></label>
-<label>Nom du bot <input name="botName" maxlength="80"></label>
-</div>
-<div id="niloApplication" hidden>
-<label>Identifiant de ton application Nilo (facultatif) <input name="niloApplicationId" inputmode="numeric" pattern="[0-9]{17,20}"></label>
-<small>À renseigner avec son jeton si tu as créé ta propre application Discord Nilo.</small>
-</div>
+<fieldset id="newCampaignFields"><legend>Campagne</legend>
 <div class="fields">
-<label>Identifiant du serveur <input name="guildId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
-<label>Identifiant du salon vocal <input name="channelId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
-<label>Identifiant Discord du responsable <input name="operatorId" inputmode="numeric" pattern="[0-9]{17,20}" required></label>
-<label>Jeton du bot <input name="token" type="password" maxlength="256" autocomplete="off"></label>
+<div>
+<div class="field-heading"><label for="displayName">Nom</label>
+<button class="field-help" type="button" aria-label="Aide sur le nom de la campagne" aria-describedby="displayNameHelp">?</button>
+<span class="field-tooltip" id="displayNameHelp" role="tooltip">Le titre lisible qui apparaîtra dans le sélecteur de campagnes de la régie. Tu peux utiliser des espaces et des accents.</span></div>
+<input id="displayName" name="displayName" maxlength="80" required>
 </div>
-<small>Laisse le jeton vide s’il est déjà enregistré sur ce poste.</small>
+<div>
+<div class="field-heading"><label for="campaign">Identifiant local</label>
+<button class="field-help" type="button" aria-label="Aide sur l’identifiant de campagne" aria-describedby="campaignHelp">?</button>
+<span class="field-tooltip" id="campaignHelp" role="tooltip">Identifiant utilisé pour les dossiers de configuration et de séances. La régie le suggère à partir du nom. Tu peux l’ajuster avec des minuscules, des chiffres et des tirets, sur 41 caractères maximum.</span></div>
+<input id="campaign" name="campaign" pattern="[a-z][a-z0-9\-]{0,40}" placeholder="ma-campagne" required>
+</div>
+</div></fieldset>
+<fieldset><legend>Bot Discord</legend>
+<div class="fields" id="botFields">
+<div>
+<div class="field-heading"><label for="setupBot">Bot</label>
+<button class="field-help" type="button" aria-label="Aide sur le choix du bot" aria-describedby="setupBotHelp">?</button>
+<span class="field-tooltip" id="setupBotHelp" role="tooltip">Choisis Nilo pour réutiliser le bot générique configuré sur ce poste. Choisis Bot dédié pour utiliser une application Discord propre à cette campagne. Le bot choisi doit être installé sur le serveur.</span></div>
+<select name="discordBot" id="setupBot"><option value="nilo">Nilo</option><option value="campaign">Bot dédié</option></select>
+<small id="niloStatus" role="status"></small>
+<a id="configureNilo" href="/campaign-setup?mode=nilo" target="_blank" rel="noopener">Configurer Nilo</a>
+</div>
+<div id="tokenField" hidden>
+<div class="field-heading"><label for="token">Jeton du bot</label>
+<button class="field-help" type="button" aria-label="Aide sur le jeton du bot" aria-describedby="tokenHelp">?</button>
+<span class="field-tooltip" id="tokenHelp" role="tooltip">Le secret qui permet à la régie de connecter le bot. Récupère-le dans l’onglet <strong>Bot</strong> de l’application Discord choisie. S’il faut utiliser <strong>Reset Token</strong>, le nouveau jeton remplace l’ancien. Garde-le privé.</span></div>
+<div class="token-input">
+<input id="token" name="token" type="password" maxlength="256" autocomplete="off" aria-describedby="tokenNote" disabled>
+<button type="button" id="toggleToken" aria-controls="token" aria-pressed="false">Afficher</button>
+</div>
+<small id="tokenNote">Laisse le jeton vide s’il est déjà enregistré sur ce poste.</small>
+</div>
+</div>
+<div class="fields credentials" id="dedicatedFields" hidden>
+<div>
+<div class="field-heading"><label for="applicationId">Identifiant d’application</label>
+<button class="field-help" type="button" aria-label="Aide sur l’identifiant d’application" aria-describedby="applicationIdHelp">?</button>
+<span class="field-tooltip" id="applicationIdHelp" role="tooltip">Dans le portail développeur Discord, ouvre l’application du bot dédié, puis <strong>General Information → Application ID</strong>. Copie cet identifiant numérique.</span></div>
+<input id="applicationId" name="applicationId" inputmode="numeric" pattern="[0-9]{17,20}">
+</div>
+<div>
+<div class="field-heading"><label for="botName">Nom du bot</label>
+<button class="field-help" type="button" aria-label="Aide sur le nom du bot" aria-describedby="botNameHelp">?</button>
+<span class="field-tooltip" id="botNameHelp" role="tooltip">Le nom qui identifiera ce bot dans la régie. Tu peux reprendre le nom d’utilisateur affiché dans l’onglet <strong>Bot</strong> du portail développeur Discord.</span></div>
+<input id="botName" name="botName" maxlength="80">
+</div>
+</div>
+<div class="fields" id="niloFields" hidden>
+<div>
+<div class="field-heading"><label for="niloApplicationId">Identifiant de ton application Nilo (facultatif)</label>
+<button class="field-help" type="button" aria-label="Aide sur l’identifiant de l’application Nilo" aria-describedby="niloApplicationHelp">?</button>
+<span class="field-tooltip" id="niloApplicationHelp" role="tooltip">Si tu utilises ta propre application pour Nilo, copie son <strong>Application ID</strong> dans <strong>General Information</strong> et renseigne le jeton de cette même application. Laisse vide pour conserver l’identité configurée.</span></div>
+<input id="niloApplicationId" name="niloApplicationId" inputmode="numeric" pattern="[0-9]{17,20}">
+</div>
+</div>
+</fieldset>
+<fieldset><legend>Serveur, salon et responsable</legend>
+<button type="button" id="copyConnection" hidden></button>
+<div class="fields credentials">
+<div>
+<div class="field-heading"><label for="guildId">Identifiant du serveur</label>
+<button class="field-help" type="button" aria-label="Aide sur l’identifiant du serveur" aria-describedby="guildIdHelp">?</button>
+<span class="field-tooltip" id="guildIdHelp" role="tooltip">Le serveur où se déroule la campagne. Dans Discord, active <strong>Paramètres utilisateur → Avancés → Mode développeur</strong>. Fais un clic droit sur l’icône du serveur, puis copie son identifiant.</span></div>
+<input id="guildId" name="guildId" inputmode="numeric" pattern="[0-9]{17,20}" required>
+</div>
+<div>
+<div class="field-heading"><label for="channelId">Identifiant du salon vocal</label>
+<button class="field-help" type="button" aria-label="Aide sur l’identifiant du salon vocal" aria-describedby="channelIdHelp">?</button>
+<span class="field-tooltip" id="channelIdHelp" role="tooltip">Le salon vocal que le bot pourra rejoindre. Colle son identifiant ou un lien Discord vers le salon. Tu peux aussi charger la liste des salons du serveur avec le bot sélectionné.</span></div>
+<input id="channelId" name="channelId" inputmode="numeric" pattern="[0-9]{17,20}" required>
+</div>
+<div>
+<div class="field-heading"><label for="operatorId">Identifiant Discord du responsable</label>
+<button class="field-help" type="button" aria-label="Aide sur l’identifiant du responsable" aria-describedby="operatorIdHelp">?</button>
+<span class="field-tooltip" id="operatorIdHelp" role="tooltip">Le compte Discord autorisé à piloter la prise. Si c’est toi, active le mode développeur, fais un clic droit sur ton nom dans la liste des membres et copie ton identifiant utilisateur.</span></div>
+<input id="operatorId" name="operatorId" inputmode="numeric" pattern="[0-9]{17,20}" required>
+</div>
+</div>
+<div class="channel-picker">
+<div class="bar"><button type="button" id="loadChannels">Charger les salons vocaux</button>
+<select id="discoveredChannel" aria-label="Salons vocaux trouvés sur Discord" hidden></select></div>
+<small id="channelsStatus" role="status"></small>
+</div>
+</fieldset>
 <p id="setupError" role="alert"></p>
-<div class="bar"><button id="submitSetup" class="primary">Enregistrer</button><a class="button-link" href="/">Annuler</a></div>
+<div class="bar"><button id="submitSetup" class="primary">Créer la campagne</button><a class="button-link" href="/">Annuler</a></div>
 </form>
 </main><script>
 const el=id=>document.getElementById(id);
@@ -43,38 +117,157 @@ const title=generic?'Configurer Nilo':'Créer une campagne';
 document.title=title+' · RPG Chronicle';
 el('setupTitle').textContent=title;
 el('newCampaignFields').hidden=generic;
-el('niloApplication').hidden=!generic;
+el('botFields').hidden=generic;
+el('niloFields').hidden=!generic;
+if(generic)el('niloFields').append(el('tokenField'));
 field('niloApplicationId').disabled=!generic;
 for(const name of ['campaign','displayName']){
  field(name).disabled=generic;
  field(name).required=!generic;
 }
 field('discordBot').disabled=generic;
+const submit=el('submitSetup'), loadChannels=el('loadChannels'), picker=el('discoveredChannel');
+const connectionFields=['guildId','channelId','operatorId'];
+let context, manualId=false, creating=false, loadingChannels=false, channelsRevision=0, contextRequest=0;
+if(generic)submit.textContent='Enregistrer Nilo';
+
+function clearError(){
+ el('setupError').textContent='';
+ form.querySelector('[aria-invalid="true"]')?.removeAttribute('aria-invalid');
+}
+function feedback(error,target){
+ target.textContent=error.message;
+ const input=error.field&&field(error.field);
+ if(input&&!input.disabled){
+   input.setAttribute('aria-invalid','true');
+   input.focus();
+ }
+}
+async function api(path,options){
+ const response=await fetch(path,options);
+ const result=await response.json();
+ if(!response.ok)throw Object.assign(Error(result.error||'Configuration impossible.'),{field:result.field});
+ return result;
+}
+function proposeIdentifier(){
+ if(manualId||generic)return;
+ const title=field('displayName').value.trim();
+ let base=title.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+ if(base&&!/^[a-z]/.test(base))base='campagne-'+base;
+ if(title&&!base)base='campagne';
+ base=base.slice(0,41).replace(/-+$/,'');
+ const used=new Set(['generique',...(context?.used||[])]);
+ let candidate=base;
+ for(let next=2;used.has(candidate);next++){
+   const suffix='-'+next;
+   candidate=base.slice(0,41-suffix.length).replace(/-+$/,'')+suffix;
+ }
+ field('campaign').value=candidate;
+}
+function resetChannels(){
+ channelsRevision++;
+ picker.hidden=true;
+ picker.replaceChildren();
+ el('channelsStatus').textContent='';
+}
 function setupFields(){
  const dedicated=!generic&&field('discordBot').value==='campaign';
  el('dedicatedFields').hidden=!dedicated;
+ el('configureNilo').hidden=dedicated;
+ el('tokenField').hidden=field('token').disabled=!(generic||dedicated);
+ if(!generic&&!dedicated)setTokenVisibility(false);
  for(const name of ['applicationId','botName']){
    field(name).disabled=!dedicated;field(name).required=dedicated;
  }
+ el('niloStatus').textContent=generic||dedicated||!context?'':context.nilo.ready?
+   'Jeton de Nilo déjà enregistré.':'Configure Nilo avant de créer la campagne.';
 }
-field('discordBot').onchange=setupFields;
-setupFields();
-field(generic?'guildId':'campaign').focus();
-form.onsubmit=async event=>{
- event.preventDefault();
- const submit=el('submitSetup');
- if(submit.disabled)return;
+async function refreshContext(){
+ const request=++contextRequest;
+ try{
+   const next=await api('/campaign-setup-data');
+   if(request!==contextRequest)return;
+   if(generic&&!context){
+     for(const name of connectionFields)if(!field(name).value)field(name).value=next.nilo[name]||'';
+   }
+   context=next;
+   if(generic)field('niloApplicationId').placeholder=context.nilo.applicationId||'';
+   el('copyConnection').hidden=generic||!connectionFields.every(name=>context.defaults[name]);
+   el('copyConnection').textContent='Reprendre les identifiants de « '+(context.defaults.title||'Nilo')+' »';
+   setupFields();
+   proposeIdentifier();
+ }catch{/* La saisie manuelle reste disponible. */}
+}
+function pasteChannelLink(input){
+ const match=/^https:\/\/(?:(?:canary|ptb)\.)?discord\.com\/channels\/(\d{17,20})\/(\d{17,20})\/?(?:[?#].*)?$/i.exec(input.value.trim());
+ if(!match)return;
+ field('guildId').value=match[1];
+ field('channelId').value=match[2];
+ el('channelsStatus').textContent='Identifiants du serveur et du salon renseignés depuis le lien Discord.';
+}
+function formData(){
  const data=Object.fromEntries(new FormData(form));
  if(generic)data.campaign='generique';
- submit.disabled=true;
- el('setupError').textContent='';
+ return data;
+}
+const post=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+field('displayName').oninput=proposeIdentifier;
+field('campaign').oninput=()=>{manualId=Boolean(field('campaign').value.trim());resetChannels()};
+field('discordBot').onchange=()=>{setupFields();resetChannels();clearError()};
+for(const name of ['guildId','niloApplicationId','applicationId','token']){
+ field(name).addEventListener('input',()=>{
+   resetChannels();
+   if(name==='guildId')pasteChannelLink(field(name));
+ });
+}
+field('channelId').addEventListener('input',()=>{resetChannels();pasteChannelLink(field('channelId'))});
+form.addEventListener('input',clearError);
+function setTokenVisibility(visible){
+ field('token').type=visible?'text':'password';
+ el('toggleToken').textContent=visible?'Masquer':'Afficher';
+ el('toggleToken').setAttribute('aria-pressed',String(visible));
+}
+el('toggleToken').onclick=()=>setTokenVisibility(field('token').type==='password');
+el('copyConnection').onclick=()=>{
+ resetChannels();clearError();
+ for(const name of connectionFields)field(name).value=context.defaults[name];
+};
+picker.onchange=()=>{if(picker.value)field('channelId').value=picker.value;clearError()};
+loadChannels.onclick=async()=>{
+ if(creating||loadingChannels)return;
+ const revision=++channelsRevision;
+ picker.hidden=true;
+ clearError();
+ el('channelsStatus').textContent='Recherche des salons vocaux…';
+ loadingChannels=loadChannels.disabled=true;
  try{
-   const response=await fetch('/campaign-setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-   const result=await response.json();
-   if(!response.ok)throw Error(result.error||'Configuration impossible');
+   const channels=await api('/campaign-setup/channels',post(formData()));
+   if(revision!==channelsRevision)return;
+   picker.replaceChildren(new Option('Choisir un salon vocal',''),...channels.map(c=>new Option(c.name,c.id)));
+   picker.hidden=!channels.length;
+   const saved=field('channelId').value;
+   if(channels.some(channel=>channel.id===saved))picker.value=saved;
+   el('channelsStatus').textContent=channels.length===1?'1 salon vocal trouvé.':
+     channels.length?channels.length+' salons vocaux trouvés.':'Aucun salon vocal trouvé.';
+ }catch(error){if(revision===channelsRevision)feedback(error,el('channelsStatus'))}
+ finally{loadingChannels=loadChannels.disabled=false}
+};
+setupFields();
+field(generic?'guildId':'displayName').focus();
+void refreshContext();
+window.addEventListener('focus',refreshContext);
+form.onsubmit=async event=>{
+ event.preventDefault();
+ if(creating||loadingChannels)return;
+ clearError();
+ const label=submit.textContent;
+ creating=submit.disabled=loadChannels.disabled=true;
+ submit.textContent=generic?'Enregistrement…':'Création…';
+ try{
+   await api('/campaign-setup',post(formData()));
    form.reset();
    location.replace('/');
- }catch(error){el('setupError').textContent=error.message}
- finally{submit.disabled=false}
+ }catch(error){feedback(error,el('setupError'))}
+ finally{creating=submit.disabled=loadChannels.disabled=false;submit.textContent=label}
 };
-</script></body></html>
+</script><script type="module" src="/field-help.js"></script></body></html>

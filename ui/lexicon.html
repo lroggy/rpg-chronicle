@@ -10,14 +10,6 @@
 .lexicon-grid textarea{min-height:180px;font:inherit}
 section{margin-bottom:16px}
 .lexicon-grid small{display:block;margin-bottom:8px}
-.lexicon-heading{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.lexicon-heading label{margin:0}
-.lexicon-help{flex:none;width:24px;height:24px;padding:0;border-radius:50%;background:transparent;color:var(--muted);font-size:.85rem}
-.lexicon-tooltip{display:none;position:absolute;inset-block-start:100%;inset-inline:0;z-index:2;
-  padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--field);
-  box-shadow:0 4px 12px #0004;font-size:.86rem}
-.lexicon-help:not([data-dismissed]):is(:hover,:focus) + .lexicon-tooltip,
-.lexicon-help:not([data-dismissed]) + .lexicon-tooltip:hover{display:block}
 @media(max-width:720px){.lexicon-grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -27,27 +19,27 @@ section{margin-bottom:16px}
 <form id="editor">
 <div class="lexicon-grid">
 <section class="panel">
-<div class="lexicon-heading"><label for="terms">Catalogue</label>
-<button class="lexicon-help" type="button" aria-label="Aide du catalogue" aria-describedby="terms-help">?</button>
-<span class="lexicon-tooltip" id="terms-help" role="tooltip">Répertorie les graphies connues de la campagne. La régie s’en sert pour repérer les suites inhabituelles de noms et identifier les cibles des variantes. Le catalogue seul n’influence pas le premier décodage.</span></div>
+<div class="field-heading"><label for="terms">Catalogue</label>
+<button class="field-help" type="button" aria-label="Aide du catalogue" aria-describedby="terms-help">?</button>
+<span class="field-tooltip" id="terms-help" role="tooltip">Répertorie les graphies connues de la campagne. La régie s’en sert pour repérer les suites inhabituelles de noms et identifier les cibles des variantes. Le catalogue seul n’influence pas le premier décodage.</span></div>
 <small>Un terme par ligne.</small><textarea id="terms"></textarea>
 </section>
 <section class="panel">
-<div class="lexicon-heading"><label for="hints">Indices Whisper</label>
-<button class="lexicon-help" type="button" aria-label="Aide des indices Whisper" aria-describedby="hints-help">?</button>
-<span class="lexicon-tooltip" id="hints-help" role="tooltip">Donne à Whisper des graphies à privilégier dès le premier décodage, sans imposer leur présence. Place les termes prioritaires en premier. Les indices de séance passent avant ceux de la campagne et partagent le même budget de tokens.</span></div>
+<div class="field-heading"><label for="hints">Indices Whisper</label>
+<button class="field-help" type="button" aria-label="Aide des indices Whisper" aria-describedby="hints-help">?</button>
+<span class="field-tooltip" id="hints-help" role="tooltip">Donne à Whisper des graphies à privilégier dès le premier décodage, sans imposer leur présence. Place les termes prioritaires en premier. Les indices de séance passent avant ceux de la campagne et partagent le même budget de tokens.</span></div>
 <small>Un indice par ligne, par ordre de priorité.</small><textarea id="hints"></textarea>
 </section>
 <section class="panel">
-<div class="lexicon-heading"><label for="aliases">Variantes</label>
-<button class="lexicon-help" type="button" aria-label="Aide des variantes" aria-describedby="aliases-help">?</button>
-<span class="lexicon-tooltip" id="aliases-help" role="tooltip">Associe une graphie mal reconnue à un terme connu. La régie consigne la confusion possible. Avec <code>retryAliases</code> activé, elle peut réécouter une réplique peu fiable en utilisant la graphie connue comme indice. L’association seule ne remplace aucun mot.</span></div>
+<div class="field-heading"><label for="aliases">Variantes</label>
+<button class="field-help" type="button" aria-label="Aide des variantes" aria-describedby="aliases-help">?</button>
+<span class="field-tooltip" id="aliases-help" role="tooltip">Associe une graphie mal reconnue à un terme connu. La régie consigne la confusion possible. Avec <code>retryAliases</code> activé, elle peut réécouter une réplique peu fiable en utilisant la graphie connue comme indice. L’association seule ne remplace aucun mot.</span></div>
 <small>Une association par ligne, sous la forme variante → graphie.</small><textarea id="aliases"></textarea>
 </section>
 <section class="panel">
-<div class="lexicon-heading"><label for="rules">Corrections ciblées (JSON)</label>
-<button class="lexicon-help" type="button" aria-label="Aide des corrections ciblées" aria-describedby="rules-help">?</button>
-<span class="lexicon-tooltip" id="rules-help" role="tooltip">Remplace automatiquement <code>variant</code> par <code>canonical</code> après le décodage. <code>near</code> exige un indice dans la même phrase et est obligatoire pour une variante d’un seul mot. Chaque remplacement est journalisé et la sortie brute est conservée.</span></div>
+<div class="field-heading"><label for="rules">Corrections ciblées (JSON)</label>
+<button class="field-help" type="button" aria-label="Aide des corrections ciblées" aria-describedby="rules-help">?</button>
+<span class="field-tooltip" id="rules-help" role="tooltip">Remplace automatiquement <code>variant</code> par <code>canonical</code> après le décodage. <code>near</code> exige un indice dans la même phrase et est obligatoire pour une variante d’un seul mot. Chaque remplacement est journalisé et la sortie brute est conservée.</span></div>
 <small>Chaque règle contient variant, canonical et éventuellement near.</small><textarea id="rules" spellcheck="false"></textarea>
 </section>
 </div>
@@ -66,19 +58,6 @@ section{margin-bottom:16px}
 const el=id=>document.getElementById(id), query=new URLSearchParams(location.search);
 el('campaign').textContent=query.get('campaign')||'';
 let revision, pending=false;
-const helpButtons=document.querySelectorAll('.lexicon-help');
-for(const button of helpButtons){
- const showHelp=()=>{delete button.dataset.dismissed};
- button.addEventListener('pointerenter',showHelp);
- button.addEventListener('focus',showHelp);
- button.addEventListener('click',showHelp);
-}
-document.addEventListener('keydown',event=>{
- if(event.key!=='Escape')return;
- for(const button of helpButtons){
-   if(button.matches(':hover,:focus')||button.nextElementSibling.matches(':hover'))button.dataset.dismissed='';
- }
-});
 const lines=text=>text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
 async function api(route,options){
  const response=await fetch(route+'?'+query,options);
@@ -127,4 +106,5 @@ el('editor').onsubmit=event=>{event.preventDefault();void submit(true)};
 api('/lexicon-data').then(data=>{install(data);buttons();return submit(false)})
  .catch(error=>{el('error').textContent=error.message});
 </script>
+<script type="module" src="/field-help.js"></script>
 </body></html>

@@ -465,6 +465,8 @@ test('Ambiance demande une capture sans écoute locale et libère l’onglet à 
     return elements.get(id);
   };
   const requests = [];
+  const transitionMessages = [];
+  let workletPort;
   let hasAudio = false;
   let released = 0;
   const video = { stop() { released++; } };
@@ -487,7 +489,11 @@ test('Ambiance demande une capture sans écoute locale et libère l’onglet à 
       async resume() {}
       async close() {}
     },
-    AudioWorkletNode: class { port = {}; connect() {} },
+    AudioWorkletNode: class {
+      port = { postMessage: value => transitionMessages.push(value) };
+      constructor() { workletPort = this.port; }
+      connect() {}
+    },
     MediaStream: class {},
     async fetch(path) {
       requests.push(path);
@@ -504,9 +510,79 @@ test('Ambiance demande une capture sans écoute locale et libère l’onglet à 
   await el('broadcastStart').onclick();
   expect(requests).toContain('/ambiance/start?session=session');
   expect(el('broadcastStatus').textContent).toMatch(/son local coupé/);
+  let muted = false;
+  const ready = globals.window.ambianceTransition('hold', 1, 100).then(result => { muted = result; });
+  await Promise.resolve();
+  expect(muted).toBe(false);
+  expect(transitionMessages).toEqual([{ action: 'hold', id: 1, duration: 100 }]);
+  workletPort.onmessage({ data: { held: 1 } });
+  await ready;
+  expect(muted).toBe(true);
+  globals.window.ambianceTransition('release', 1, 100);
+  expect(transitionMessages.at(-1)).toEqual({ action: 'release', id: 1, duration: 100 });
   el('broadcastStop').onclick();
   expect(requests).toContain('/ambiance/stop?id=flux');
   expect(released).toBe(3);
+});
+
+test('le PCM Discord reste muet après le fondu de sortie et attend le nouveau son', () => {
+  const { runInNewContext } = require('node:vm');
+  const script = readFileSync(join(__dirname, '../ui/ambiance-worklet.js'), 'utf8');
+  let Capture;
+  const messages = [];
+  runInNewContext(script, {
+    AudioWorkletProcessor: class { port = { postMessage: value => messages.push(value) }; },
+    registerProcessor(_name, type) { Capture = type; },
+  });
+  const worklet = new Capture({});
+  const send = data => worklet.port.onmessage({ data });
+  const process = value => {
+    worklet.process([[new Float32Array(4800).fill(value)]], [[new Float32Array(4800)]]);
+    const block = Buffer.from(messages.pop());
+    return [block.readInt16LE(0), block.readInt16LE(block.length - 2)];
+  };
+  expect(process(.5)).toEqual([16383, 16383]);
+  send({ action: 'hold', id: 3, duration: 20 });
+  expect(messages).toHaveLength(0);
+  expect(process(.5)).toEqual([16383, 0]);
+  expect(messages.pop()).toEqual({ held: 3 });
+  expect(process(1)).toEqual([0, 0]);
+  send({ action: 'release', id: 2, duration: 200 });
+  expect(process(1)).toEqual([0, 0]);
+  send({ action: 'release', id: 3, duration: 200 });
+  expect(process(0)).toEqual([0, 0]);
+  expect(process(0)).toEqual([0, 0]);
+  const first = process(.5);
+  const second = process(.5);
+  expect(first[0]).toBe(0);
+  expect(first[1]).toBeGreaterThan(8000);
+  expect(second[0]).toBeGreaterThanOrEqual(first[1]);
+  expect(process(.5)).toEqual([16383, 16383]);
+});
+
+test('Ambiance mesure les crêtes PCM récentes et le maximum avant encodage', () => {
+  run(['--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {AmbiancePeaks} from './dist/voice/ambiance-buffer.js';
+    const meter = new AmbiancePeaks();
+    assert.equal(meter.status.maximumDbfs,null);
+    const frame=Buffer.alloc(8);
+    frame.writeInt16LE(-16384);
+    meter.observe(frame);
+    assert.equal(meter.status.recentDbfs,-6);
+    assert.equal(meter.status.nearFullScaleFrames,0);
+    frame.writeInt16LE(-32768);
+    frame.writeInt16LE(32767,2);
+    meter.observe(frame);
+    assert.equal(meter.status.recentDbfs,0);
+    assert.equal(meter.status.maximumDbfs,0);
+    assert.equal(meter.status.nearFullScaleFrames,1);
+    assert.equal(meter.status.fullScaleSamples,2);
+    assert.match(meter.status.lastNearFullScaleAt,/Z$/);
+    for(let i=0;i<150;i++)meter.observe();
+    assert.equal(meter.status.recentDbfs,null);
+    assert.equal(meter.status.maximumDbfs,0);
+  `]);
 });
 
 test('Ambiance réordonne les pistes et dossiers, y compris vers la racine, sans créer de cycle', () => {
@@ -1377,6 +1453,7 @@ test('la régie crée des campagnes, fixe Nilo sur le profil générique et prot
     import {readFileSync} from 'node:fs';
     import {dashboard} from './dist/voice/dashboard.js';
     import {discordToken,readVoiceConfig,genericProfilePath} from './dist/voice/config.js';
+    import {setupVoiceChannels} from './dist/voice/setup.js';
     import {campaignParticipants,saveParticipant} from './dist/voice/participants.js';
     process.chdir(process.argv[1]);
     const {origin,server}=await dashboard(false);
@@ -1386,13 +1463,24 @@ test('la régie crée des campagnes, fixe Nilo sur le profil générique et prot
     });
     const select=bot=>fetch(origin+'/action?command=select-bot&campaign=aurore&bot='+bot,{method:'POST',headers:{origin}});
     try {
+      delete process.env.RPG_DISCORD_TOKEN_GENERIC;
       const setupPage=await fetch(origin+'/campaign-setup?mode=nilo');
       assert.equal(setupPage.status,200);
       assert.ok((await setupPage.text()).includes('id="campaignSetup"'));
       assert.ok(!(await (await fetch(origin+'/')).text()).includes('id="campaignSetup"'));
       assert.equal((await setup({campaign:'generique',token:'fictif'},'http://exemple.test')).status,404);
       assert.equal((await setup({campaign:'../autre',token:'fictif'})).status,409);
+      const niloCampaign={campaign:'crepuscule',displayName:'Crépuscule',discordBot:'nilo'};
+      const missingNilo=await setup(niloCampaign);
+      assert.equal(missingNilo.status,409);
+      const missing=await missingNilo.json();
+      assert.match(missing.error,/Configurer Nilo/);
+      assert.equal(missing.field,'discordBot');
       assert.equal((await setup({campaign:'generique',discordBot:'campaign',token:'fictif'})).status,200);
+      const setupContext=await (await fetch(origin+'/campaign-setup-data')).text();
+      assert.doesNotMatch(setupContext,/fictif/);
+      assert.equal(JSON.parse(setupContext).nilo.ready,true);
+      assert.equal(JSON.parse(setupContext).nilo.channelId,common.channelId);
       const data={campaign:'aurore',displayName:'Aurore',discordBot:'campaign',applicationId:'10000000000000004',botName:'Barde',token:'fictif-dedie'};
       assert.equal((await setup(data)).status,200);
       assert.equal((await setup(data)).status,409);
@@ -1412,6 +1500,26 @@ test('la régie crée des campagnes, fixe Nilo sur le profil générique et prot
       assert.equal((await setup({campaign:'generique',niloApplicationId:localNiloId,token:'fictif-nilo-local'})).status,200);
       assert.equal(readVoiceConfig(path,'nilo').applicationId,localNiloId);
       assert.equal(readVoiceConfig(path).applicationId,data.applicationId);
+      assert.equal(discordToken('RPG_DISCORD_TOKEN_GENERIC'),'fictif-nilo-local');
+      const calls=[];
+      const rest={
+        setToken(token){assert.equal(token,'fictif-dedie')},
+        async get(path){
+          calls.push(path);
+          if(path==='/applications/@me')return {id:data.applicationId};
+          return [{id:'2',type:2,name:'Salle B',position:2},{id:'3',type:0,name:'Texte',position:0},
+            {id:'1',type:2,name:'Salle A',position:1}];
+        },
+      };
+      assert.deepEqual(await setupVoiceChannels({...common,...data},'local/campaigns/generique/campaign.json',rest),
+        [{id:'1',name:'Salle A'},{id:'2',name:'Salle B'}]);
+      assert.deepEqual(calls,['/applications/@me','/guilds/'+common.guildId+'/channels']);
+      const mismatch=setupVoiceChannels({...common,...data,applicationId:'10000000000000009'},
+        'local/campaigns/generique/campaign.json',rest);
+      await assert.rejects(mismatch, error=>error.field==='applicationId');
+      assert.equal(calls.length,3);
+      assert.equal((await setup(niloCampaign)).status,200);
+      assert.equal(readVoiceConfig('local/campaigns/crepuscule/campaign.json').selectedBot,'nilo');
       assert.equal(discordToken('RPG_DISCORD_TOKEN_GENERIC'),'fictif-nilo-local');
       assert.equal((await select('inconnu')).status,409);
       saveParticipant('aurore',common.operatorId,{role:'joueur',characters:['Ronce','Aube'],defaultCharacter:'Aube'});

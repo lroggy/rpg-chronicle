@@ -92,6 +92,14 @@ else {
     let ambianceFadeDuration = fadeDuration;
     let navigation = 0;
     let fadeOnLoad = null;
+    let volumeApplied = Promise.resolve();
+    const castTransition = (action, request, duration) => {
+      if (control.isDestroyed() || !isDashboard(control.getURL())) return Promise.resolve(false);
+      const args = JSON.stringify([action, request, duration]);
+      return control.executeJavaScript(
+        `location.href === ${JSON.stringify(controlUrl)} && (window.ambianceTransition?.(...${args}) ?? false)`,
+      );
+    };
     const navigate = async (input) => {
       const url = audioSource(input);
       if (!url) throw new Error('Saisis l’adresse HTTPS d’un site web ou d’un fichier audio.');
@@ -99,17 +107,28 @@ else {
       const transition = loaded;
       const duration = ambianceFadeDuration;
       loaded = true;
-      if (transition && duration > 0 && !site.isLoadingMainFrame()) {
-        await Promise.race([applyMediaVolume(site, ambianceVolume, 'out', duration), delay(duration + 400, undefined, { ref: false })]);
-      }
-      if (request !== navigation || site.isDestroyed()) return;
-      fadeOnLoad = transition ? duration : null;
-      try { await site.loadURL(url.href); }
-      catch (problem) {
+      try {
+        const casting = transition && await Promise.race([
+          castTransition('hold', request, duration),
+          delay(duration + 1500, undefined, { ref: false }).then(() => {
+            throw new Error('La diffusion Discord ne répond pas au fondu.');
+          }),
+        ]);
+        if (request !== navigation || site.isDestroyed()) return;
+        if (transition && !casting && duration > 0 && !site.isLoadingMainFrame()) {
+          await Promise.race([applyMediaVolume(site, ambianceVolume, 'out', duration), delay(duration + 400, undefined, { ref: false })]);
+        }
+        if (request !== navigation || site.isDestroyed()) return;
+        fadeOnLoad = transition ? (casting ? 0 : duration) : null;
+        await site.loadURL(url.href);
+        await volumeApplied;
+      } catch (problem) {
         if (request !== navigation) return;
         fadeOnLoad = null;
-        void applyMediaVolume(site, ambianceVolume, 'restore');
+        await applyMediaVolume(site, ambianceVolume, 'restore');
         throw problem;
+      } finally {
+        if (transition && request === navigation) void castTransition('release', request, duration).catch(() => {});
       }
     };
     site.setWindowOpenHandler(({ url }) => {
@@ -127,7 +146,7 @@ else {
       const duration = fadeOnLoad;
       fadeOnLoad = null;
       const action = duration === null ? 'volume' : duration === 0 ? 'restore' : 'in';
-      void applyMediaVolume(site, ambianceVolume, action, duration ?? fadeDuration);
+      volumeApplied = applyMediaVolume(site, ambianceVolume, action, duration ?? fadeDuration);
     };
     site.on('dom-ready', updateDocumentVolume);
     site.on('did-navigate-in-page', event => {

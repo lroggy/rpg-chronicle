@@ -7,6 +7,50 @@ export const ambianceChunkBytes = frameBytes * framesPerChunk;
 const reserveFrames = 1500 / frameMs;
 const maxFrames = 4500 / frameMs;
 const fadeFrames = 200 / frameMs;
+const peakWindowFrames = 3000 / frameMs;
+const nearFullScale = Math.ceil(32768 * 10 ** (-1 / 20));
+
+function dbfs(peak: number) {
+  return peak ? Math.round(200 * Math.log10(peak / 32768)) / 10 : null;
+}
+
+export class AmbiancePeaks {
+  private readonly recent = new Uint16Array(peakWindowFrames);
+  private cursor = 0;
+  private peak = 0;
+  private maximumAt: string | null = null;
+  private nearFullScaleFrames = 0;
+  private fullScaleSamples = 0;
+  private lastNearFullScaleAt: string | null = null;
+
+  observe(pcm?: Buffer) {
+    let peak = 0;
+    if (pcm) {
+      for (let i = 0; i < pcm.length; i += 2) {
+        const sample = Math.abs(pcm.readInt16LE(i));
+        peak = Math.max(peak, sample);
+        if (sample >= 32767) this.fullScaleSamples++;
+      }
+    }
+    const at = peak > this.peak || peak >= nearFullScale ? new Date().toISOString() : null;
+    if (peak >= nearFullScale) {
+      this.nearFullScaleFrames++;
+      this.lastNearFullScaleAt = at;
+    }
+    if (peak > this.peak) {
+      this.peak = peak;
+      this.maximumAt = at;
+    }
+    this.recent[this.cursor] = peak;
+    this.cursor = (this.cursor + 1) % this.recent.length;
+  }
+
+  get status() {
+    return { recentDbfs: dbfs(Math.max(...this.recent)), maximumDbfs: dbfs(this.peak), maximumAt: this.maximumAt,
+      nearFullScaleFrames: this.nearFullScaleFrames, fullScaleSamples: this.fullScaleSamples,
+      lastNearFullScaleAt: this.lastNearFullScaleAt };
+  }
+}
 
 export class AmbianceBuffer {
   private readonly chunks: Buffer[] = [];

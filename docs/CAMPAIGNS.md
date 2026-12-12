@@ -2,7 +2,9 @@
 
 Chaque campagne locale utilise `local/campaigns/<campagne>/campaign.json`. Le profil générique fourni avec le projet se trouve dans `profiles/generique/campaign.json`. La régie crée les profils locaux à cet emplacement.
 
-Dans la régie Electron, **Créer une campagne** ouvre une fenêtre dédiée. **Enregistrer** sélectionne la campagne créée et revient à la régie. **Annuler** ferme le formulaire.
+Dans la régie Electron, **Créer une campagne** ouvre une fenêtre dédiée. Le nom suggère un identifiant local modifiable. Si une campagne est déjà configurée, tu peux reprendre ses identifiants de serveur, de salon et de responsable. Un lien Discord vers un salon renseigne son identifiant et celui du serveur. **Charger les salons vocaux** vérifie l’identité du bot et affiche les salons qu’il peut voir sur le serveur. Les identifiants restent saisissables à la main. [Salons visibles via Discord](https://docs.discord.com/developers/resources/guild#get-guild-channels)
+
+Une campagne qui utilise Nilo réutilise son jeton local. Si nécessaire, **Configurer Nilo** ouvre sa configuration et rend ensuite la main au formulaire de création. Le bouton **Créer la campagne** enregistre le profil et le sélectionne dans la régie. **Annuler** ferme le formulaire.
 
 ```json
 {

@@ -12,8 +12,10 @@ async function navigate(url) {
     await desktop.navigate(url);
     return request;
   }
-  catch {
-    if (request === navigation) error.textContent = 'Impossible d’ouvrir cette page. Vérifie son adresse HTTPS.';
+  catch (problem) {
+    if (request === navigation) error.textContent = problem.message?.includes('diffusion Discord ne répond pas')
+      ? 'La diffusion Discord ne répond pas au fondu. Réessaie ou relance la diffusion.'
+      : 'Impossible d’ouvrir cette page. Vérifie son adresse HTTPS.';
   }
 }
 

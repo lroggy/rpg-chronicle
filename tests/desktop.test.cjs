@@ -233,7 +233,13 @@ test('les pages de séance et leurs liens internes restent dans Electron', () =>
   expect(creation.focused).toBe(true);
   expect(views).toHaveLength(7);
   popup({ url: setupUrl + '?mode=nilo' });
-  expect(views.at(-1).url).toBe(setupUrl + '?mode=nilo');
+  const nilo = views.at(-1);
+  expect(nilo.url).toBe(setupUrl + '?mode=nilo');
+  creation.focused = false;
+  expect(navigate(nilo, origin + '/')).toBe(true);
+  expect(nilo.closed).toBe(true);
+  expect(creation.focused).toBe(true);
+  expect(dashboardFocuses).toBe(1);
   expect(navigate(creation, origin + '/')).toBe(true);
   expect(creation.closed).toBe(true);
   expect(dashboardFocuses).toBe(2);
